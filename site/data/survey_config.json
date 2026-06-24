@@ -1,0 +1,29 @@
+{
+  "topic_overview": "explainable AI",
+  "research_questions": [
+    "What methods are used to make AI systems explainable?",
+    "How does explainability improve trust in AI models?",
+    "What are recent advances in interpretable machine learning?",
+    "How are SHAP and LIME used in practice?"
+  ],
+  "question_context": "Prioritize papers with practical explainability methods and reproducible experiments.",
+  "query_hints": [
+    "SHAP",
+    "LIME",
+    "feature importance",
+    "saliency maps",
+    "attention visualization"
+  ],
+  "search_keywords": [
+    "explainable AI",
+    "XAI",
+    "interpretable machine learning",
+    "model interpretability"
+  ],
+  "collection_mode": "bulk",
+  "bulk_date_from": "2023-01-01",
+  "bulk_date_to": "2025-12-31",
+  "bulk_interval_months": 6,
+  "timeline_from_year": 2023,
+  "timeline_to_year": 2025
+}

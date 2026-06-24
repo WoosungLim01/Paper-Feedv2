@@ -1,0 +1,146 @@
+/* PaperFeed v2 — custom styles (Tailwind CDN compatible, no @apply) */
+
+/* ── Source badges ───────────────────────────────────── */
+.badge-arxiv {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  font-weight: 500;
+  background-color: #dbeafe;
+  color: #1d4ed8;
+}
+.dark .badge-arxiv {
+  background-color: rgba(37, 99, 235, 0.25);
+  color: #93c5fd;
+}
+
+.badge-semantic_scholar {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  font-weight: 500;
+  background-color: #dcfce7;
+  color: #15803d;
+}
+.dark .badge-semantic_scholar {
+  background-color: rgba(21, 128, 61, 0.25);
+  color: #86efac;
+}
+
+.badge-openalex {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  font-weight: 500;
+  background-color: #f3e8ff;
+  color: #7e22ce;
+}
+.dark .badge-openalex {
+  background-color: rgba(126, 34, 206, 0.25);
+  color: #d8b4fe;
+}
+
+.badge-multi {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  font-weight: 500;
+  background-color: #fef3c7;
+  color: #b45309;
+}
+.dark .badge-multi {
+  background-color: rgba(180, 83, 9, 0.25);
+  color: #fcd34d;
+}
+
+/* ── Paper type badges ───────────────────────────────── */
+.badge-type-article {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  background-color: #e0f2fe;
+  color: #0369a1;
+}
+.dark .badge-type-article {
+  background-color: rgba(3, 105, 161, 0.25);
+  color: #7dd3fc;
+}
+
+.badge-type-preprint {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  background-color: #ffedd5;
+  color: #c2410c;
+}
+.dark .badge-type-preprint {
+  background-color: rgba(194, 65, 12, 0.25);
+  color: #fdba74;
+}
+
+.badge-type-conference {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 0.25rem;
+  background-color: #fce7f3;
+  color: #be185d;
+}
+.dark .badge-type-conference {
+  background-color: rgba(190, 24, 93, 0.25);
+  color: #f9a8d4;
+}
+
+/* ── Skeleton loading ────────────────────────────────── */
+.skeleton {
+  border-radius: 0.25rem;
+  background-color: #e5e7eb;
+  animation: skeleton-pulse 1.8s ease-in-out infinite;
+  display: block;
+}
+.dark .skeleton {
+  background-color: #374151;
+}
+@keyframes skeleton-pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+/* ── Citation badge ──────────────────────────────────── */
+.citation-badge {
+  display: inline-block;
+  font-size: 0.75rem;
+  padding: 0.125rem 0.5rem;
+  border-radius: 9999px;
+  font-family: ui-monospace, 'Courier New', monospace;
+  background-color: #f3f4f6;
+  color: #4b5563;
+}
+.dark .citation-badge {
+  background-color: #374151;
+  color: #d1d5db;
+}
+
+/* ── Status pulse ────────────────────────────────────── */
+.status-pulse {
+  animation: pulse 1.8s ease-in-out infinite;
+}
+@keyframes pulse {
+  0%, 100% { opacity: 1; }
+  50%       { opacity: 0.4; }
+}
+
+/* ── Scrollbar ───────────────────────────────────────── */
+::-webkit-scrollbar { width: 6px; height: 6px; }
+::-webkit-scrollbar-track { background: transparent; }
+::-webkit-scrollbar-thumb {
+  background: #cbd5e1;
+  border-radius: 3px;
+}
+.dark ::-webkit-scrollbar-thumb { background: #374151; }

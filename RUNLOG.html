@@ -1,0 +1,1124 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PaperFeed v2 — Run Log</title>
+  <style>
+    :root {
+      --bg:      #0a0a0a;
+      --surface: #111111;
+      --border:  #2a2a2a;
+      --border2: #3a3a3a;
+      --text:    #e0e0e0;
+      --muted:   #666;
+      --green:   #22c55e;
+      --red:     #ef4444;
+      --yellow:  #eab308;
+      --blue:    #3b82f6;
+      --purple:  #a855f7;
+      --orange:  #f97316;
+      --cyan:    #06b6d4;
+    }
+
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      background: var(--bg);
+      color: var(--text);
+      font-family: "Courier New", monospace;
+      font-size: 13px;
+      line-height: 1.7;
+      padding: 40px 24px;
+      max-width: 1100px;
+      margin: 0 auto;
+    }
+
+    /* ── Header ── */
+    .header {
+      border: 1px solid var(--border2);
+      padding: 24px 28px;
+      margin-bottom: 32px;
+    }
+    .header h1 {
+      font-size: 20px;
+      letter-spacing: 2px;
+      color: var(--cyan);
+      margin-bottom: 6px;
+    }
+    .header .subtitle { color: var(--muted); font-size: 12px; }
+    .header .meta {
+      display: flex;
+      gap: 32px;
+      margin-top: 16px;
+      flex-wrap: wrap;
+    }
+    .header .meta-item label {
+      color: var(--muted);
+      font-size: 11px;
+      display: block;
+      margin-bottom: 2px;
+    }
+    .header .meta-item span { color: var(--cyan); }
+
+    /* ── Section ── */
+    section { margin-bottom: 40px; }
+    section > h2 {
+      font-size: 11px;
+      letter-spacing: 3px;
+      color: var(--muted);
+      text-transform: uppercase;
+      border-bottom: 1px solid var(--border);
+      padding-bottom: 8px;
+      margin-bottom: 20px;
+    }
+
+    /* ── Data Scope ── */
+    .scope-grid {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 16px;
+    }
+    .scope-box {
+      border: 1px solid var(--border);
+      padding: 16px 20px;
+    }
+    .scope-box h3 {
+      font-size: 11px;
+      letter-spacing: 2px;
+      color: var(--muted);
+      margin-bottom: 12px;
+    }
+    .tag-list {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+    .tag {
+      border: 1px solid;
+      padding: 2px 10px;
+      font-size: 11px;
+    }
+    .tag.kw  { border-color: var(--cyan);   color: var(--cyan); }
+    .tag.cat { border-color: var(--purple);  color: var(--purple); }
+    .tag.src { border-color: var(--green);   color: var(--green); }
+
+    .scope-note {
+      border: 1px solid #2a1a00;
+      background: #1a1000;
+      padding: 14px 18px;
+      margin-top: 16px;
+      font-size: 12px;
+      line-height: 1.9;
+      color: #d4a800;
+    }
+    .scope-note strong { color: var(--yellow); }
+
+    /* ── Stats ── */
+    .stats-grid {
+      display: grid;
+      grid-template-columns: repeat(4, 1fr);
+      gap: 12px;
+      margin-bottom: 20px;
+    }
+    .stat-box {
+      border: 1px solid var(--border);
+      padding: 14px 16px;
+      text-align: center;
+    }
+    .stat-box .num {
+      font-size: 28px;
+      font-weight: bold;
+      color: var(--cyan);
+      display: block;
+      margin-bottom: 4px;
+    }
+    .stat-box .lbl {
+      font-size: 10px;
+      color: var(--muted);
+      letter-spacing: 1px;
+    }
+
+    .batch-table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    .batch-table th, .batch-table td {
+      border: 1px solid var(--border);
+      padding: 8px 12px;
+      text-align: right;
+    }
+    .batch-table th {
+      background: var(--surface);
+      color: var(--muted);
+      font-size: 10px;
+      letter-spacing: 1px;
+      text-align: center;
+    }
+    .batch-table td:first-child,
+    .batch-table td:nth-child(2) { text-align: left; }
+    .batch-table .run-1 td:first-child { color: var(--blue); }
+    .batch-table .run-2 td:first-child { color: var(--orange); }
+    .batch-table td.zero { color: var(--border2); }
+    .batch-table td.num  { color: var(--green); }
+    .badge-run {
+      font-size: 9px;
+      padding: 1px 6px;
+      border: 1px solid;
+      margin-left: 6px;
+      vertical-align: middle;
+    }
+    .badge-run.r1 { border-color: var(--blue);   color: var(--blue); }
+    .badge-run.r2 { border-color: var(--orange);  color: var(--orange); }
+
+    /* ── Bug Log ── */
+    .bug-card {
+      border: 1px solid var(--border);
+      margin-bottom: 16px;
+      overflow: hidden;
+    }
+    .bug-header {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+    }
+    .bug-id {
+      font-size: 11px;
+      color: var(--muted);
+      min-width: 36px;
+    }
+    .bug-status {
+      font-size: 10px;
+      padding: 2px 8px;
+      border: 1px solid;
+      letter-spacing: 1px;
+    }
+    .bug-status.fixed  { border-color: var(--green);  color: var(--green); }
+    .bug-status.warn   { border-color: var(--yellow); color: var(--yellow); }
+    .bug-status.known  { border-color: var(--orange); color: var(--orange); }
+    .bug-title {
+      font-size: 13px;
+      color: var(--text);
+      flex: 1;
+    }
+    .bug-run {
+      font-size: 10px;
+      color: var(--muted);
+    }
+    .bug-body { padding: 16px 20px; }
+    .bug-body p {
+      margin-bottom: 10px;
+      color: #aaa;
+      font-size: 12px;
+    }
+    .bug-body p:last-child { margin-bottom: 0; }
+
+    .field { display: flex; gap: 0; margin-bottom: 10px; font-size: 12px; }
+    .field label {
+      color: var(--muted);
+      min-width: 90px;
+      padding-top: 1px;
+    }
+    .field .val { color: #ccc; flex: 1; }
+
+    pre.err {
+      background: #1a0000;
+      border: 1px solid #3a0000;
+      color: #ff7070;
+      padding: 10px 14px;
+      font-size: 11px;
+      overflow-x: auto;
+      margin: 10px 0;
+      white-space: pre-wrap;
+      word-break: break-all;
+    }
+    pre.fix {
+      background: #001a00;
+      border: 1px solid #003a00;
+      color: #70c870;
+      padding: 10px 14px;
+      font-size: 11px;
+      overflow-x: auto;
+      margin: 10px 0;
+      white-space: pre-wrap;
+    }
+
+    /* ── Timeline ── */
+    .timeline { position: relative; padding-left: 24px; }
+    .timeline::before {
+      content: '';
+      position: absolute;
+      left: 5px; top: 6px; bottom: 6px;
+      width: 1px;
+      background: var(--border);
+    }
+    .tl-item {
+      position: relative;
+      margin-bottom: 14px;
+      font-size: 12px;
+    }
+    .tl-item::before {
+      content: '';
+      position: absolute;
+      left: -20px; top: 6px;
+      width: 7px; height: 7px;
+      border: 1px solid var(--border2);
+      background: var(--bg);
+    }
+    .tl-item.ok::before  { border-color: var(--green); background: var(--green); }
+    .tl-item.err::before { border-color: var(--red);   background: var(--red); }
+    .tl-item.fix::before { border-color: var(--blue);  background: var(--blue); }
+    .tl-item.warn::before{ border-color: var(--yellow);}
+    .tl-item .time { color: var(--muted); margin-right: 10px; }
+    .tl-item .msg  { color: var(--text); }
+    .tl-item .sub  { color: var(--muted); font-size: 11px; margin-top: 2px; }
+
+    /* ── Data quality ── */
+    .quality-row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      border-bottom: 1px solid var(--border);
+      padding: 10px 0;
+      font-size: 12px;
+    }
+    .quality-row:last-child { border-bottom: none; }
+    .quality-row .qlabel { color: #aaa; }
+    .quality-row .qval   { color: var(--cyan); }
+    .quality-row .qnote  { color: var(--muted); font-size: 11px; }
+
+    .pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border: 1px solid;
+      font-size: 10px;
+      border-radius: 0;
+    }
+    .pill.g { border-color: var(--green);  color: var(--green); }
+    .pill.y { border-color: var(--yellow); color: var(--yellow); }
+    .pill.r { border-color: var(--red);    color: var(--red); }
+    .pill.b { border-color: var(--blue);   color: var(--blue); }
+
+    hr { border: none; border-top: 1px solid var(--border); margin: 32px 0; }
+
+    /* ── Footer ── */
+    .footer {
+      text-align: center;
+      color: var(--muted);
+      font-size: 11px;
+      border-top: 1px solid var(--border);
+      padding-top: 20px;
+      margin-top: 40px;
+    }
+  </style>
+</head>
+<body>
+
+<!-- ══════════════════════════════════════════════════ -->
+<!--  HEADER                                          -->
+<!-- ══════════════════════════════════════════════════ -->
+<div class="header">
+  <h1>PAPERFEED v2 — RUN LOG</h1>
+  <div class="subtitle">파이프라인 실행 기록 · 버그 추적 · 수집 범위 명세</div>
+  <div class="meta">
+    <div class="meta-item">
+      <label>PROJECT</label>
+      <span>paper-feed-v2</span>
+    </div>
+    <div class="meta-item">
+      <label>TOPIC</label>
+      <span>Explainable AI (XAI)</span>
+    </div>
+    <div class="meta-item">
+      <label>DB</label>
+      <span>data/paperfeed.db (SQLite)</span>
+    </div>
+    <div class="meta-item">
+      <label>최초 실행</label>
+      <span>2026-06-21</span>
+    </div>
+    <div class="meta-item">
+      <label>최종 수정</label>
+      <span>2026-06-21 (OA 분야 필터 추가)</span>
+    </div>
+  </div>
+</div>
+
+
+<!-- ══════════════════════════════════════════════════ -->
+<!--  SECTION 1: 수집 범위 명세                        -->
+<!-- ══════════════════════════════════════════════════ -->
+<section>
+  <h2>01 · 수집 범위 명세</h2>
+
+  <div class="scope-grid">
+    <div class="scope-box">
+      <h3>SEARCH KEYWORDS (텍스트 검색)</h3>
+      <div class="tag-list">
+        <span class="tag kw">explainable AI</span>
+        <span class="tag kw">XAI</span>
+        <span class="tag kw">interpretable machine learning</span>
+        <span class="tag kw">model interpretability</span>
+      </div>
+    </div>
+    <div class="scope-box">
+      <h3>arXiv CATEGORY FILTER (추가 필터)</h3>
+      <div class="tag-list">
+        <span class="tag cat">cs.AI</span>
+        <span class="tag cat">cs.LG</span>
+        <span class="tag cat">cs.CL</span>
+        <span class="tag cat">cs.NE</span>
+        <span class="tag cat">cs.CV</span>
+        <span class="tag cat">cs.IR</span>
+      </div>
+    </div>
+    <div class="scope-box">
+      <h3>SOURCES</h3>
+      <div class="tag-list">
+        <span class="tag src">arXiv</span>
+        <span class="tag src">Semantic Scholar</span>
+        <span class="tag src">OpenAlex</span>
+      </div>
+    </div>
+    <div class="scope-box" style="grid-column:1/-1">
+      <h3>분야(FIELD) 필터 — 소스별 적용 방식</h3>
+      <table style="width:100%;border-collapse:collapse;font-size:12px">
+        <thead>
+          <tr>
+            <th style="border:1px solid var(--border);padding:6px 10px;text-align:left;color:var(--muted);font-size:10px">소스</th>
+            <th style="border:1px solid var(--border);padding:6px 10px;text-align:left;color:var(--muted);font-size:10px">분야 필터</th>
+            <th style="border:1px solid var(--border);padding:6px 10px;text-align:left;color:var(--muted);font-size:10px">적용 방식</th>
+            <th style="border:1px solid var(--border);padding:6px 10px;text-align:left;color:var(--muted);font-size:10px">상태</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td style="border:1px solid var(--border);padding:6px 10px;color:var(--cyan)">arXiv</td>
+            <td style="border:1px solid var(--border);padding:6px 10px">cat:cs.AI OR cs.LG OR cs.CL OR cs.NE OR cs.CV OR cs.IR</td>
+            <td style="border:1px solid var(--border);padding:6px 10px;color:#aaa">키워드 <strong>AND</strong> 카테고리 — 둘 다 만족 필요</td>
+            <td style="border:1px solid var(--border);padding:6px 10px"><span class="pill g">적용 중</span></td>
+          </tr>
+          <tr>
+            <td style="border:1px solid var(--border);padding:6px 10px;color:var(--cyan)">Semantic Scholar</td>
+            <td style="border:1px solid var(--border);padding:6px 10px">fieldsOfStudy: Computer Science</td>
+            <td style="border:1px solid var(--border);padding:6px 10px;color:#aaa">키워드 <strong>AND</strong> CS 분야 — S2 자체 분류 기준</td>
+            <td style="border:1px solid var(--border);padding:6px 10px"><span class="pill g">적용 중</span></td>
+          </tr>
+          <tr>
+            <td style="border:1px solid var(--border);padding:6px 10px;color:var(--cyan)">OpenAlex</td>
+            <td style="border:1px solid var(--border);padding:6px 10px">primary_topic.field.id:17 (Computer Science)</td>
+            <td style="border:1px solid var(--border);padding:6px 10px;color:#aaa">키워드 <strong>AND</strong> CS 분야 — Topics 계층 기반 (Domain &gt; <strong>Field</strong> &gt; Subfield &gt; Topic)</td>
+            <td style="border:1px solid var(--border);padding:6px 10px"><span class="pill b">2026-06-21 추가</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <div class="scope-box">
+      <h3>DATE RANGE / MODE</h3>
+      <div class="tag-list">
+        <span class="tag kw">2023-01-01 ~ 2025-12-31</span>
+        <span class="tag kw">6개월 배치 × 6개</span>
+        <span class="tag kw">bulk mode</span>
+      </div>
+    </div>
+  </div>
+
+  <div class="scope-note">
+    <strong>⚠ 중요: "explainable AI 태그"가 아닌 "키워드 텍스트 검색" 기반 수집</strong><br>
+    현재 파이프라인은 arXiv 카테고리 태그(cs.AI 등)가 아닌, <strong>논문 제목(title)</strong>과
+    <strong>초록(abstract)</strong>에 위 키워드가 포함된 논문을 수집합니다.<br><br>
+    즉, XAI를 다루더라도 해당 단어를 쓰지 않은 논문은 누락될 수 있고,<br>
+    XAI와 무관하지만 단어가 언급된 논문이 포함될 수 있습니다.<br><br>
+    → arXiv는 <code>submittedDate</code> + CS 카테고리 필터를 추가 적용 (이중 필터)<br>
+    → Semantic Scholar는 <code>fieldsOfStudy: Computer Science</code> + <code>publicationTypes</code> 필터 적용<br>
+    → OpenAlex는 <code>language:en</code>, <code>has_abstract:true</code>, <code>is_retracted:false</code> 필터 적용
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════ -->
+<!--  SECTION 2: 수집 현황 통계                        -->
+<!-- ══════════════════════════════════════════════════ -->
+<section>
+  <h2>02 · 수집 현황 통계 (2026-06-21 기준)</h2>
+
+  <div class="stats-grid">
+    <div class="stat-box">
+      <span class="num">33,354</span>
+      <span class="lbl">DB 총 논문</span>
+    </div>
+    <div class="stat-box">
+      <span class="num">2,786</span>
+      <span class="lbl">arXiv</span>
+    </div>
+    <div class="stat-box">
+      <span class="num">29,592</span>
+      <span class="lbl">OpenAlex</span>
+    </div>
+    <div class="stat-box">
+      <span class="num">976</span>
+      <span class="lbl">Semantic Scholar</span>
+    </div>
+  </div>
+
+  <table class="batch-table">
+    <thead>
+      <tr>
+        <th>배치</th>
+        <th>기간</th>
+        <th>실행</th>
+        <th>arXiv raw</th>
+        <th>arXiv 신규</th>
+        <th>S2 raw</th>
+        <th>S2 신규</th>
+        <th>OA raw</th>
+        <th>OA 신규</th>
+        <th>배치 신규</th>
+      </tr>
+    </thead>
+    <tbody>
+      <!-- Run 1 -->
+      <tr class="run-1">
+        <td>1/6 <span class="badge-run r1">RUN1</span></td>
+        <td>2023-01 ~ 06</td>
+        <td style="color:var(--muted);font-size:11px">1차</td>
+        <td class="num">315</td>
+        <td class="num">315</td>
+        <td class="num">176</td>
+        <td class="num">129</td>
+        <td class="num">9,173</td>
+        <td class="num">8,810</td>
+        <td class="num">9,254</td>
+      </tr>
+      <tr class="run-1">
+        <td>2/6 <span class="badge-run r1">RUN1</span></td>
+        <td>2023-07 ~ 12</td>
+        <td style="color:var(--muted);font-size:11px">1차</td>
+        <td class="num">356</td>
+        <td class="num">353</td>
+        <td class="num">172</td>
+        <td class="num">134</td>
+        <td class="num">1,600</td>
+        <td class="num">1,580</td>
+        <td class="num">2,067</td>
+      </tr>
+      <tr class="run-1">
+        <td>3/6 <span class="badge-run r1">RUN1</span></td>
+        <td>2024-01 ~ 06</td>
+        <td style="color:var(--muted);font-size:11px">1차</td>
+        <td class="num">451</td>
+        <td class="num">451</td>
+        <td class="num">171</td>
+        <td class="num">155</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="num">606</td>
+      </tr>
+      <tr class="run-1">
+        <td>4/6 <span class="badge-run r1">RUN1</span></td>
+        <td>2024-07 ~ 12</td>
+        <td style="color:var(--muted);font-size:11px">1차</td>
+        <td class="num">477</td>
+        <td class="num">477</td>
+        <td class="num">170</td>
+        <td class="num">141</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="num">618</td>
+      </tr>
+      <tr class="run-1">
+        <td>5/6 <span class="badge-run r1">RUN1</span></td>
+        <td>2025-01 ~ 06</td>
+        <td style="color:var(--muted);font-size:11px">1차</td>
+        <td class="num">587</td>
+        <td class="num">587</td>
+        <td class="num">304</td>
+        <td class="num">267</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="num">854</td>
+      </tr>
+      <tr class="run-1">
+        <td>6/6 <span class="badge-run r1">RUN1</span></td>
+        <td>2025-07 ~ 12</td>
+        <td style="color:var(--muted);font-size:11px">1차</td>
+        <td class="num">604</td>
+        <td class="num">603</td>
+        <td class="num">72</td>
+        <td class="num">66</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="num">669</td>
+      </tr>
+      <!-- Run 2 -->
+      <tr class="run-2">
+        <td>1/6 <span class="badge-run r2">RUN2</span></td>
+        <td>2023-01 ~ 06</td>
+        <td style="color:var(--muted);font-size:11px">2차</td>
+        <td class="zero">0 (dedup)</td>
+        <td class="zero">0</td>
+        <td class="num">229</td>
+        <td class="num">35</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="num">35</td>
+      </tr>
+      <tr class="run-2">
+        <td>2/6 <span class="badge-run r2">RUN2</span></td>
+        <td>2023-07 ~ 12</td>
+        <td style="color:var(--muted);font-size:11px">2차</td>
+        <td class="zero">0 (dedup)</td>
+        <td class="zero">0</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="zero">0</td>
+      </tr>
+      <tr class="run-2">
+        <td>3/6 <span class="badge-run r2">RUN2</span></td>
+        <td>2024-01 ~ 06</td>
+        <td style="color:var(--muted);font-size:11px">2차</td>
+        <td class="zero">0 (dedup)</td>
+        <td class="zero">0</td>
+        <td class="num">230</td>
+        <td class="num">50</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="num">50</td>
+      </tr>
+      <tr class="run-2">
+        <td>4/6 <span class="badge-run r2">RUN2</span></td>
+        <td>2024-07 ~ 12</td>
+        <td style="color:var(--muted);font-size:11px">2차</td>
+        <td class="zero">0 (dedup)</td>
+        <td class="zero">0</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="zero">0</td>
+      </tr>
+      <tr class="run-2">
+        <td>5/6 <span class="badge-run r2">RUN2</span></td>
+        <td>2025-01 ~ 06</td>
+        <td style="color:var(--muted);font-size:11px">2차</td>
+        <td class="zero">0 (dedup)</td>
+        <td class="zero">0</td>
+        <td class="num">227</td>
+        <td class="num">6</td>
+        <td class="zero">0 (429)</td>
+        <td class="zero">0</td>
+        <td class="num">6</td>
+      </tr>
+      <tr class="run-2">
+        <td>6/6 <span class="badge-run r2">RUN2</span></td>
+        <td>2025-07 ~ 12</td>
+        <td style="color:var(--muted);font-size:11px">2차</td>
+        <td class="zero">0 (dedup)</td>
+        <td class="zero">0</td>
+        <td class="num">74</td>
+        <td class="num">2</td>
+        <td class="num">20,000</td>
+        <td class="num">19,513</td>
+        <td class="num">19,515</td>
+      </tr>
+    </tbody>
+  </table>
+
+  <br>
+  <div style="font-size:11px;color:var(--muted)">
+    ※ RUN1 = 2026-06-21 첫 번째 실행 / RUN2 = 같은 날 수정 중 백그라운드로 동시 실행됨<br>
+    ※ dedup = DB에 이미 존재하여 중복 제거됨 / 429 = API Rate Limit 오류로 수집 실패
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════ -->
+<!--  SECTION 3: 연도별 분포 & 데이터 품질              -->
+<!-- ══════════════════════════════════════════════════ -->
+<section>
+  <h2>03 · 연도별 분포 & 데이터 품질</h2>
+
+  <div class="quality-row">
+    <span class="qlabel">2023년</span>
+    <span class="qval">11,258개 (33.8%)</span>
+    <span class="qnote">OA 배치 1에서 9,173개 대량 수집으로 쏠림</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel">2024년</span>
+    <span class="qval">1,269개 (3.8%)</span>
+    <span class="qnote">OA 429 오류로 2024 OA 데이터 대부분 누락</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel">2025년</span>
+    <span class="qval">20,827개 (62.5%)</span>
+    <span class="qnote">RUN2 배치 6에서 OA 20,000개 수집 (우연한 성공)</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel">멀티소스 논문</span>
+    <span class="qval">0개</span>
+    <span class="qnote">cross-source source_hits 병합 미구현 — 향후 개선 필요</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel">식별자 없는 논문 스킵</span>
+    <span class="qval">~311개 (OA)</span>
+    <span class="qnote">doi AND arxiv_id 둘 다 null인 OpenAlex 논문 — CHECK 제약으로 저장 제외</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel">OA 2024 누락 상태</span>
+    <span class="qval"><span class="pill y">미수집</span></span>
+    <span class="qnote">재실행 필요: python -m app.run --batch 3 --mode bulk (after 429 fix)</span>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════ -->
+<!--  SECTION 4: 버그 로그                              -->
+<!-- ══════════════════════════════════════════════════ -->
+<section>
+  <h2>04 · 버그 로그</h2>
+
+  <!-- BUG-001 -->
+  <div class="bug-card">
+    <div class="bug-header">
+      <span class="bug-id">BUG-001</span>
+      <span class="bug-status fixed">FIXED</span>
+      <span class="bug-title">FOREIGN KEY constraint failed — run_id 참조 순서 오류</span>
+      <span class="bug-run">RUN1 · 1차 실행</span>
+    </div>
+    <div class="bug-body">
+      <div class="field">
+        <label>발생 위치</label>
+        <span class="val">app/database.py → upsert_paper() / app/run.py → process_batch()</span>
+      </div>
+      <div class="field">
+        <label>태초 원인</label>
+        <span class="val">papers 테이블의 run_id 컬럼이 runs 테이블의 PK를 FK로 참조하는데, process_batch() 완료 후에 insert_run()을 호출하는 설계. 논문 저장 시점에 run 레코드가 존재하지 않아 FK 위반</span>
+      </div>
+      <pre class="err">sqlite3.IntegrityError: FOREIGN KEY constraint failed
+  File "app/store.py", line 116, in store_source_papers
+    upsert_paper(record, conn)</pre>
+      <div class="field">
+        <label>해결 방법</label>
+        <span class="val">배치 시작 전에 placeholder run 레코드를 먼저 삽입 (최소 필드만), 배치 완료 후 실제 통계로 UPDATE</span>
+      </div>
+      <pre class="fix"># database.py 추가
+def insert_run_placeholder(run_id, executed_at, ...):
+    conn.execute("INSERT OR IGNORE INTO runs (...) VALUES (?, ..., 0,0,0,0,0,0,0)")
+
+def update_run(run: dict):
+    conn.execute("UPDATE runs SET source_arxiv_raw=?, ... WHERE run_id=?", ...)
+
+# run.py 순서 변경
+insert_run_placeholder(run_id, ...)   # ← 배치 시작 전
+batch = await process_batch(...)       # ← 논문 저장
+update_run({...stats...})              # ← 배치 완료 후</pre>
+    </div>
+  </div>
+
+  <!-- BUG-002 -->
+  <div class="bug-card">
+    <div class="bug-header">
+      <span class="bug-id">BUG-002</span>
+      <span class="bug-status fixed">FIXED</span>
+      <span class="bug-title">CHECK constraint failed — OpenAlex 논문 doi/arxiv_id 둘 다 null</span>
+      <span class="bug-run">RUN1 · 1차 실행</span>
+    </div>
+    <div class="bug-body">
+      <div class="field">
+        <label>발생 위치</label>
+        <span class="val">app/store.py → store_source_papers()</span>
+      </div>
+      <div class="field">
+        <label>태초 원인</label>
+        <span class="val">OpenAlex에서 DOI도 없고 arXiv ID도 없는 논문이 실제로 존재. DB 스키마의 CHECK (doi IS NOT NULL OR arxiv_id IS NOT NULL) 제약 위반</span>
+      </div>
+      <pre class="err">sqlite3.IntegrityError: CHECK constraint failed: doi IS NOT NULL OR arxiv_id IS NOT NULL
+  File "app/store.py", line 116, in store_source_papers
+    upsert_paper(record, conn)</pre>
+      <div class="field">
+        <label>해결 방법</label>
+        <span class="val">store.py에서 upsert_paper 호출 전 doi/arxiv_id 둘 다 null인 레코드를 스킵 + 스킵 카운트 출력</span>
+      </div>
+      <pre class="fix"># store.py 수정
+if not p.get("doi") and not p.get("arxiv_id"):
+    skipped += 1
+    continue  # CHECK 제약 충족 불가 → 저장 제외
+
+# 결과: "[store:openalex] 8725개 저장 완료 (식별자 없음 85개 스킵)"</pre>
+    </div>
+  </div>
+
+  <!-- BUG-003 -->
+  <div class="bug-card">
+    <div class="bug-header">
+      <span class="bug-id">BUG-003</span>
+      <span class="bug-status fixed">FIXED</span>
+      <span class="bug-title">arXiv 0개 수집 — HTTP 301 리다이렉트 미처리 + 멀티워드 키워드 따옴표 누락</span>
+      <span class="bug-run">RUN1 · 초기 테스트</span>
+    </div>
+    <div class="bug-body">
+      <div class="field">
+        <label>발생 위치</label>
+        <span class="val">app/fetcher.py → fetch_arxiv() / build_arxiv_query()</span>
+      </div>
+      <div class="field">
+        <label>태초 원인 1</label>
+        <span class="val">arXiv API URL이 http:// → https://로 이전됨. httpx.AsyncClient는 기본적으로 301 리다이렉트를 따라가지 않아 빈 응답 반환</span>
+      </div>
+      <div class="field">
+        <label>태초 원인 2</label>
+        <span class="val">멀티워드 키워드 "explainable AI"를 <code>ti:explainable AI</code>로 쿼리하면 arXiv API가 <code>ti:explainable</code>과 별도 term <code>AI</code>로 파싱. 따옴표 없이는 구문 오류</span>
+      </div>
+      <pre class="err"># 현상: 모든 arXiv 배치가 0개 반환
+[arXiv] 2023-01-01~2023-06-30 → 0개  ← HTTP 301 무응답
+
+# HTTP 상태 확인
+resp.status_code == 301  (응답 본문 없음)</pre>
+      <pre class="fix"># fetcher.py 수정 1: URL https:// + 리다이렉트 허용
+async with httpx.AsyncClient(
+    timeout=REQUEST_TIMEOUT,
+    follow_redirects=True,        # ← 추가
+) as client:
+    resp = await client.get(
+        "https://export.arxiv.org/api/query",  # ← http → https
+        ...
+    )
+
+# fetcher.py 수정 2: 멀티워드 키워드 따옴표 처리
+for kw in config.search_keywords:
+    quoted = f'"{kw}"' if " " in kw else kw   # ← 공백 있으면 따옴표
+    kw_parts.append(f"(ti:{quoted} OR abs:{quoted})")</pre>
+    </div>
+  </div>
+
+  <!-- BUG-004 (KNOWN) -->
+  <div class="bug-card">
+    <div class="bug-header">
+      <span class="bug-id">BUG-004</span>
+      <span class="bug-status known">KNOWN</span>
+      <span class="bug-title">OpenAlex 429 — 대량 수집 후 rate limit 즉시 차단 (재시도 없음)</span>
+      <span class="bug-run">RUN1 배치 3~6 / RUN2 배치 1~5</span>
+    </div>
+    <div class="bug-body">
+      <div class="field">
+        <label>발생 위치</label>
+        <span class="val">app/fetcher.py → fetch_openalex()</span>
+      </div>
+      <div class="field">
+        <label>태초 원인</label>
+        <span class="val">배치 1에서 OA 9,173개(46페이지) 빠르게 수집 후 이후 배치에서 429 연속 발생. 현재 코드는 429 시 break로 즉시 포기 — 재시도 로직 없음</span>
+      </div>
+      <div class="field">
+        <label>영향</label>
+        <span class="val">2024년 OA 데이터 전량 누락. RUN2에서 우연히 배치 6만 20,000개 성공 → 연도별 분포 불균형</span>
+      </div>
+      <pre class="err"># 현재 코드 (문제)
+if resp.status_code != 200:
+    print(f"[OA] 오류 {resp.status_code}")
+    break   ← 즉시 포기, 재시도 없음</pre>
+      <pre class="fix"># 개선안 (미적용)
+if resp.status_code == 429:
+    wait = int(resp.headers.get("Retry-After", "60"))
+    print(f"[OA] 429 → {wait}초 대기 후 재시도")
+    await asyncio.sleep(wait)
+    continue   ← break 대신 재시도
+
+# 추가 개선: 배치 간 딜레이 증가 (현재 5초 → 30초)
+# 추가 개선: per_page를 100으로 낮춰 페이지당 부하 감소</pre>
+      <div class="field">
+        <label>상태</label>
+        <span class="val"><span class="pill y">미적용</span> — 다음 재실행 전 수정 권장</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- CHANGE-001 -->
+  <div class="bug-card">
+    <div class="bug-header">
+      <span class="bug-id">CHG-001</span>
+      <span class="bug-status fixed">APPLIED</span>
+      <span class="bug-title">OpenAlex CS 분야 필터 추가 — primary_topic.field.id:17</span>
+      <span class="bug-run">2026-06-21 · fetcher.py</span>
+    </div>
+    <div class="bug-body">
+      <div class="field">
+        <label>변경 이유</label>
+        <span class="val">OA는 분야 필터가 없어 CS 이외(의학, 법학, 경제학 등) XAI 논문까지 수집됨. 전체 33,354개 중 OA가 29,592개(89%)를 차지하며 노이즈 우려</span>
+      </div>
+      <div class="field">
+        <label>적용 필터</label>
+        <span class="val"><code>primary_topic.field.id:17</code> — OpenAlex Topics 계층에서 Field 레벨 CS (Domain &gt; <strong>Field:17=CS</strong> &gt; Subfield &gt; Topic)</span>
+      </div>
+      <pre class="fix"># fetcher.py build_openalex_params() 변경 전
+"filter": (
+    f"from_publication_date:{date_from},"
+    f"to_publication_date:{date_to},"
+    "has_abstract:true,"
+    "language:en,"
+    "type:article|preprint,"
+    "is_retracted:false"
+)
+
+# 변경 후
+"filter": (
+    f"from_publication_date:{date_from},"
+    f"to_publication_date:{date_to},"
+    "primary_topic.field.id:17,"      # ← CS 분야 필터 추가
+    "has_abstract:true,"
+    "language:en,"
+    "type:article|preprint,"
+    "is_retracted:false"
+)</pre>
+      <div class="field">
+        <label>예상 효과</label>
+        <span class="val">OA 수집량 감소 (CS 외 논문 제외) → 노이즈 줄고 정밀도 향상. 단, CS로 분류 안 된 XAI 논문은 누락 가능</span>
+      </div>
+      <div class="field">
+        <label>적용 시점</label>
+        <span class="val">다음 실행부터 반영 (기존 DB 재수집 필요 없음 — 신규 논문에만 적용)</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- BUG-004 (FIXED) -->
+  <div class="bug-card">
+    <div class="bug-header">
+      <span class="bug-id">BUG-004</span>
+      <span class="bug-status ok">FIXED</span>
+      <span class="bug-title">OpenAlex 429 Rate Limit — 즉시 break, Retry-After 미처리</span>
+      <span class="bug-run">RUN1~RUN3 OA 전체</span>
+    </div>
+    <div class="bug-body">
+      <div class="field">
+        <label>근본 원인</label>
+        <span class="val">
+          <b>①</b> RUN1~RUN3 연속 실행으로 IP 쿨다운 누적 — RUN3 배치1 첫 요청부터 429 발생<br>
+          <b>②</b> 코드가 429 즉시 <code>break</code> → Retry-After 헤더 무시 → 배치 전체 포기<br>
+          <b>③</b> 배치 간 간격 5초 (OA 쿨다운 윈도우보다 짧음)<br>
+          <b>④</b> 페이지 간 sleep 1초 → 46페이지 × 1s = 46초 내 46 호출 (RUN1 배치1)
+        </span>
+      </div>
+      <div class="field">
+        <label>수정 내용 — fetcher.py</label>
+        <span class="val">Retry-After 기반 재시도 로직 추가 (MAX_RETRIES=3), 페이지 간 sleep 1s → 2s</span>
+      </div>
+      <pre class="fix"># 변경 전 (즉시 포기)
+if resp.status_code != 200:
+    print(f"[OA] 오류 {resp.status_code}")
+    break
+
+# 변경 후 (최대 3회 재시도)
+for attempt in range(1, MAX_RETRIES + 1):
+    resp = await client.get(...)
+    if resp.status_code == 200:
+        break
+    elif resp.status_code == 429:
+        wait = int(resp.headers.get("Retry-After", 60))
+        wait = min(wait, 300)   # cap 5분
+        print(f"[OA] 429 → {wait}초 대기 후 재시도 ({attempt}/{MAX_RETRIES})")
+        await asyncio.sleep(wait)
+    else:
+        break
+else:
+    print(f"[OA] {MAX_RETRIES}회 재시도 실패 → 배치 중단")
+    break
+
+await asyncio.sleep(PAGE_SLEEP)   # 1s → 2s</pre>
+      <div class="field">
+        <label>수정 내용 — run.py</label>
+        <span class="val">
+          배치 간 OA 쿨다운: OA raw=0이면 5s → 90s 대기<br>
+          <code>--source [all|arxiv|s2|oa]</code> 플래그 추가 → 소스별 단독 재실행 가능
+        </span>
+      </div>
+      <div class="field">
+        <label>적용 시점</label>
+        <span class="val">2026-06-24 / RUN4: <code>python -m app.run --source oa</code> 로 OA 전용 재수집 실행 중</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- BUG-005 (WARN) -->
+  <div class="bug-card">
+    <div class="bug-header">
+      <span class="bug-id">BUG-005</span>
+      <span class="bug-status warn">WARN</span>
+      <span class="bug-title">RUN2 의도치 않은 동시 실행 — 수정 중 백그라운드 프로세스 중복</span>
+      <span class="bug-run">RUN2 전체</span>
+    </div>
+    <div class="bug-body">
+      <div class="field">
+        <label>발생 상황</label>
+        <span class="val">BUG-001 수정 중 이전 실행 커맨드(buil85o5v)가 백그라운드에서 계속 실행. 수정 완료 후 RUN1이 정상 완료됐고, 이후 RUN2가 수정된 코드로 실행되어 DB에 추가 저장</span>
+      </div>
+      <div class="field">
+        <label>결과</label>
+        <span class="val">RUN2 배치 6 OA에서 20,000개(100페이지) 추가 수집 → DB 14,058개 → 33,354개로 증가</span>
+      </div>
+      <div class="field">
+        <label>dedup 동작</label>
+        <span class="val"><span class="pill g">정상</span> arXiv/S2 기존 논문 전량 중복 감지됨 (unique 0개). OA 신규 수집분만 저장됨</span>
+      </div>
+      <div class="field">
+        <label>향후 대책</label>
+        <span class="val">실행 전 기존 프로세스 확인: <code>ps aux | grep app.run</code></span>
+      </div>
+    </div>
+  </div>
+
+</section>
+
+
+<!-- ══════════════════════════════════════════════════ -->
+<!--  SECTION 5: 실행 타임라인                          -->
+<!-- ══════════════════════════════════════════════════ -->
+<section>
+  <h2>05 · 실행 타임라인 (2026-06-21)</h2>
+  <div class="timeline">
+    <div class="tl-item ok">
+      <span class="time">T+00</span>
+      <span class="msg">paper-feed-v2 디렉토리 생성 및 12개 파일 작성 완료</span>
+    </div>
+    <div class="tl-item ok">
+      <span class="time">T+01</span>
+      <span class="msg">Import 검증 6종 모두 통과 — config / normalizer / fetcher / dedup / database / store OK</span>
+    </div>
+    <div class="tl-item ok">
+      <span class="time">T+02</span>
+      <span class="msg">DB 테이블 초기화 — 6개 테이블 생성 확인</span>
+    </div>
+    <div class="tl-item err">
+      <span class="time">T+03</span>
+      <span class="msg">python -m app.run 첫 실행 → BUG-001 발생 (FOREIGN KEY)</span>
+      <div class="sub">S2 배치 1 저장 도중 crash — 111개 저장 후 중단</div>
+    </div>
+    <div class="tl-item fix">
+      <span class="time">T+04</span>
+      <span class="msg">BUG-001 수정: insert_run_placeholder() + update_run() 추가</span>
+    </div>
+    <div class="tl-item err">
+      <span class="time">T+05</span>
+      <span class="msg">DB 초기화 후 재실행 → BUG-002 발생 (CHECK constraint, OA 논문)</span>
+      <div class="sub">S2 111개, OA 8,725개 저장 후 crash</div>
+    </div>
+    <div class="tl-item err">
+      <span class="time">T+05</span>
+      <span class="msg">추가 발견: arXiv 0개 수집 → BUG-003 (301 redirect + 멀티워드 따옴표)</span>
+    </div>
+    <div class="tl-item fix">
+      <span class="time">T+06</span>
+      <span class="msg">BUG-002 수정: store.py 식별자 없는 논문 스킵 로직 추가</span>
+    </div>
+    <div class="tl-item fix">
+      <span class="time">T+06</span>
+      <span class="msg">BUG-003 수정: https:// + follow_redirects=True + 멀티워드 따옴표</span>
+    </div>
+    <div class="tl-item ok">
+      <span class="time">T+07</span>
+      <span class="msg">RUN1 완료 — 14,058개 수집 (arXiv 2,786 / S2 976 / OA ~10,296)</span>
+      <div class="sub">OA 배치 3~6에서 429 발생 (BUG-004 미수정 상태)</div>
+    </div>
+    <div class="tl-item warn">
+      <span class="time">T+08</span>
+      <span class="msg">RUN2 백그라운드 완료 (BUG-005) — 추가 19,296개 저장</span>
+      <div class="sub">DB 총 33,354개 / OA 배치 6에서 우연히 20,000개 성공</div>
+    </div>
+    <div class="tl-item ok">
+      <span class="time">T+09</span>
+      <span class="msg">CHG-001 적용: OA CS 분야 필터 추가 + 기존 DB 삭제 후 완전 재수집 시작 (RUN3)</span>
+      <div class="sub">OA primary_topic.field.id:17 필터 추가 / 기존 paperfeed.db 삭제</div>
+    </div>
+    <div class="tl-item err">
+      <span class="time">T+10</span>
+      <span class="msg">RUN3 OA 전 배치 429 오류 — OpenAlex 0개 수집 (BUG-004 지속)</span>
+      <div class="sub">6/6 배치 모두 첫 요청에서 429. CS 필터 효과 미검증 상태</div>
+    </div>
+    <div class="tl-item ok">
+      <span class="time">T+10</span>
+      <span class="msg">RUN3 완료 — arXiv 2,790 + S2 996 = 총 3,786개 (OA 제외)</span>
+      <div class="sub">arXiv: 315+356+451+477+587+604 / S2: 169+136+198+141+267+85</div>
+    </div>
+    <div class="tl-item ok">
+      <span class="time">T+11</span>
+      <span class="msg">python -m app.export 실행 — site/data/*.json 4개 생성</span>
+      <div class="sub">papers.json(3786) · run_history.json(6) · survey_config.json · system_status.json</div>
+    </div>
+    <div class="tl-item ok">
+      <span class="time">T+11</span>
+      <span class="msg">프론트엔드 완성 — site/index.html + site/app.js + site/styles.css</span>
+      <div class="sub">React 18 + Tailwind CDN + Chart.js / Papers·History·Analytics 3탭</div>
+    </div>
+    <div class="tl-item fix">
+      <span class="time">T+12</span>
+      <span class="msg">BUG-004 수정: fetcher.py Retry-After 재시도 + run.py --source 플래그 추가</span>
+      <div class="sub">MAX_RETRIES=3 / 페이지 간 2s / 배치 간 OA 쿨다운 90s / --source oa 단독 실행 지원</div>
+    </div>
+    <div class="tl-item ok">
+      <span class="time">T+12</span>
+      <span class="msg">RUN4 시작 — python -m app.run --source oa (OA 전용 재수집, 2026-06-24)</span>
+      <div class="sub">6배치 × OA만 실행 / arXiv·S2 스킵 / Retry-After 처리 활성화</div>
+    </div>
+  </div>
+</section>
+
+
+<!-- ══════════════════════════════════════════════════ -->
+<!--  SECTION 6: 미해결 과제 & 다음 단계               -->
+<!-- ══════════════════════════════════════════════════ -->
+<section>
+  <h2>06 · 미해결 과제 & 다음 단계</h2>
+
+  <div class="quality-row">
+    <span class="qlabel"><span class="pill g">DONE</span> BUG-004 수정</span>
+    <span class="qval">Retry-After 재시도(MAX=3) + 페이지 2s + 배치 간 쿨다운 90s — 2026-06-24</span>
+    <span class="qnote">fetcher.py / run.py 수정 완료</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel"><span class="pill b">IN PROGRESS</span> OA 전체 재수집 (RUN4)</span>
+    <span class="qval">python -m app.run --source oa 실행 중 (2026-06-24)</span>
+    <span class="qnote">완료 후 python -m app.export → 프론트엔드 확인</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel"><span class="pill y">MED</span> 멀티소스 병합</span>
+    <span class="qval">동일 논문의 source_hits 크로스소스 업데이트 미구현</span>
+    <span class="qnote">현재 source_count 전부 1 — upsert UPDATE 브랜치 개선 필요</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel"><span class="pill g">DONE</span> OA 분야 필터</span>
+    <span class="qval">primary_topic.field.id:17 (CS) 추가 — 2026-06-21</span>
+    <span class="qnote">CHG-001 참고</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel"><span class="pill g">DONE</span> 프론트엔드 구축</span>
+    <span class="qval">site/index.html · app.js · styles.css — React 18 + Tailwind + Chart.js</span>
+    <span class="qnote">Papers / History / Analytics 3탭, 다크모드, 즐겨찾기, 검색/필터</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel"><span class="pill g">DONE</span> DB→JSON 익스포터</span>
+    <span class="qval">app/export.py → site/data/ (papers 3,786 · runs 6)</span>
+    <span class="qnote">python -m app.export 실행 후 브라우저에서 즉시 확인 가능</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel"><span class="pill b">LOW</span> OA 페이지 제한</span>
+    <span class="qval">per_page 200, 제한 없음 → 20,000개 한 번에 수집 가능</span>
+    <span class="qnote">max_pages 파라미터 추가 권장</span>
+  </div>
+  <div class="quality-row">
+    <span class="qlabel"><span class="pill b">LOW</span> S2 키워드 누락</span>
+    <span class="qval">429 재시도 실패 시 해당 키워드 전체 스킵됨</span>
+    <span class="qnote">실패 키워드 목록 run 레코드에 기록 권장</span>
+  </div>
+</section>
+
+
+<div class="footer">
+  PaperFeed v2 · Run Log · 최초 작성 2026-06-21 · 업데이트 시 날짜 및 섹션 추가
+</div>
+
+</body>
+</html>
