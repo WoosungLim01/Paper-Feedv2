@@ -117,11 +117,11 @@ def export_all() -> None:
 
     conn.close()
 
-    print(f"\n[export] 완료")
-    print(f"  논문: {len(papers)}개")
-    print(f"  실행 기록: {len(history)}건")
+    print(f"\n[export] Complete")
+    print(f"  Papers: {len(papers)}")
+    print(f"  Run records: {len(history)}")
     for src, cnt in sorted(src_counts.items(), key=lambda x: -x[1]):
-        print(f"  {src}: {cnt}개")
+        print(f"  {src}: {cnt}")
 
 
 if __name__ == "__main__":

@@ -164,7 +164,7 @@ def create_tables() -> None:
     os.makedirs(os.path.dirname(DB_PATH) or ".", exist_ok=True)
     with get_db() as conn:
         conn.executescript(SCHEMA_SQL)
-    print(f"[DB] 테이블 초기화 완료 → {DB_PATH}")
+    print(f"[DB] Tables initialized → {DB_PATH}")
 
 
 # ── Key set loaders (for fast in-memory dedup) ────────────────

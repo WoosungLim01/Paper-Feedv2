@@ -3,9 +3,9 @@ PaperFeed v2 — CLI entrypoint
 
 Pipeline:
   For each 6-month date batch:
-    1. fetch arXiv   → dedup vs DB → store unique
-    2. fetch S2      → dedup vs DB → store unique
-    3. fetch OA      → dedup vs DB → store unique
+    1. fetch arXiv   → in-memory dedup → store unique
+    2. fetch S2      → in-memory dedup → store unique
+    3. fetch OA      → in-memory dedup → store unique
     4. log batch stats
 
 Usage:
@@ -27,13 +27,16 @@ from app.database import (
     insert_run_placeholder,
     update_run,
     get_paper_count,
+    get_all_doi_set,
+    get_all_arxiv_id_set,
 )
 from app.fetcher import (
     fetch_arxiv,
     fetch_semantic_scholar,
     fetch_openalex,
 )
-from app.store import store_source_papers
+from app.store import store_papers
+from app.deduplicator import InMemoryStore
 
 
 def generate_date_ranges(date_from: str,
@@ -65,88 +68,118 @@ async def process_batch(
     source:    str  = "all",
 ) -> dict:
     """
-    Sequential per-source fetch + incremental dedup + store.
+    Hybrid 3-phase pipeline per batch.
 
-    Flow:
-      fetch arXiv   → dedup vs DB → store
-      fetch S2      → dedup vs DB → store
-      fetch OA      → dedup vs DB → store
+    Phase 1 — Fetch + in-memory cross-source dedup (InMemoryStore)
+      arXiv fetch → normalize → add_or_merge (O(1) hash)
+      S2 fetch    → normalize → add_or_merge (cross-source dups merged)
+      OA streaming → 200/page → normalize → add_or_merge
+
+    Phase 2 — DB key-set load once → filter in-memory vs DB
+      get_all_doi_set + get_all_arxiv_id_set : 1 SELECT each (whole batch)
+      get_unique_vs_db : O(n+m) single pass
+
+    Phase 3 — Store unique papers
+      Single transaction for all sources combined
     """
-    batch_stats = {
-        "run_id":    run_id,
-        "date_from": date_from,
-        "date_to":   date_to,
-        "arxiv":     {},
-        "s2":        {},
-        "openalex":  {},
-        "total_new": 0,
-    }
+    mem = InMemoryStore()
 
-    conn = get_connection() if not dry_run else None
+    # ── Phase 1: Fetch + in-memory cross-source dedup ─────────────────────
+
+    if source in ("all", "arxiv"):
+        print(f"\n  [arXiv] Fetching...")
+        for p in await fetch_arxiv(config, date_from, date_to):
+            mem.add_or_merge(p)
+        print(
+            f"  [arXiv] raw {mem.raw_count('arxiv')} "
+            f"→ cross-dup removed {mem.cross_dup_count('arxiv')}"
+        )
+
+    if source in ("all", "s2"):
+        print(f"\n  [S2] Fetching...")
+        for p in await fetch_semantic_scholar(config, date_from, date_to):
+            mem.add_or_merge(p)
+        print(
+            f"  [S2] raw {mem.raw_count('semantic_scholar')} "
+            f"→ cross-dup removed {mem.cross_dup_count('semantic_scholar')}"
+        )
+
+    if source in ("all", "oa"):
+        print(f"\n  [OA] Fetching...")
+        async for page_papers in fetch_openalex(config, date_from, date_to):
+            for p in page_papers:
+                mem.add_or_merge(p)
+        print(
+            f"\n  [OA] raw {mem.raw_count('openalex')} "
+            f"→ cross-dup removed {mem.cross_dup_count('openalex')}"
+        )
+
+    print(f"\n  [in-memory] total {mem.total} (cross-source dedup complete)")
+
+    # ── Phase 2: DB key-set load once → filter in-memory vs DB ───────────
+
+    conn       = get_connection() if not dry_run else None
+    total_new  = 0
+    unique     = []
 
     try:
-        def _store(papers, source_name):
-            if not dry_run and papers:
-                stats = store_source_papers(
-                    papers        = papers,
-                    run_id        = run_id,
-                    keywords_used = ",".join(config.search_keywords),
-                    source_name   = source_name,
-                    conn          = conn,
-                )
-                return stats
-            return {
-                "unique": len(papers), "duplicates": 0,
-                "dup_by_doi": 0, "dup_by_arxiv": 0, "dup_in_batch": 0,
-            }
-
-        # ── Source 1: arXiv ───────────────────────────────
-        if source in ("all", "arxiv"):
-            print(f"\n  [arXiv] 수집 중...")
-            arxiv_papers = await fetch_arxiv(config, date_from, date_to)
-            batch_stats["arxiv"]["raw"] = len(arxiv_papers)
-            stats = _store(arxiv_papers, "arxiv")
-            batch_stats["arxiv"].update(stats)
-            batch_stats["total_new"] += stats["unique"]
+        if not dry_run:
+            doi_set      = get_all_doi_set(conn)
+            arxiv_id_set = get_all_arxiv_id_set(conn)
+            unique       = mem.get_unique_vs_db(doi_set, arxiv_id_set)
+            db_dups      = mem.total - len(unique)
+            print(
+                f"  [DB dedup] removed {db_dups} existing DB duplicates "
+                f"→ {len(unique)} new"
+            )
         else:
-            batch_stats["arxiv"] = {
-                "raw": 0, "unique": 0, "duplicates": 0,
-                "dup_by_doi": 0, "dup_by_arxiv": 0, "dup_in_batch": 0,
-            }
+            unique = mem._papers  # dry-run: treat all as unique
 
-        # ── Source 2: Semantic Scholar ────────────────────
-        if source in ("all", "s2"):
-            print(f"\n  [S2] 수집 중...")
-            s2_papers = await fetch_semantic_scholar(config, date_from, date_to)
-            batch_stats["s2"]["raw"] = len(s2_papers)
-            stats = _store(s2_papers, "semantic_scholar")
-            batch_stats["s2"].update(stats)
-            batch_stats["total_new"] += stats["unique"]
-        else:
-            batch_stats["s2"] = {
-                "raw": 0, "unique": 0, "duplicates": 0,
-                "dup_by_doi": 0, "dup_by_arxiv": 0, "dup_in_batch": 0,
-            }
+        # ── Phase 3: Store ────────────────────────────────────────────────
 
-        # ── Source 3: OpenAlex ────────────────────────────
-        if source in ("all", "oa"):
-            print(f"\n  [OA] 수집 중...")
-            oa_papers = await fetch_openalex(config, date_from, date_to)
-            batch_stats["openalex"]["raw"] = len(oa_papers)
-            stats = _store(oa_papers, "openalex")
-            batch_stats["openalex"].update(stats)
-            batch_stats["total_new"] += stats["unique"]
-        else:
-            batch_stats["openalex"] = {
-                "raw": 0, "unique": 0, "duplicates": 0,
-                "dup_by_doi": 0, "dup_by_arxiv": 0, "dup_in_batch": 0,
-            }
+        if not dry_run and unique:
+            total_new = store_papers(
+                papers        = unique,
+                run_id        = run_id,
+                keywords_used = ",".join(config.search_keywords),
+                conn          = conn,
+            )
+        elif dry_run:
+            total_new = len(unique)
 
     finally:
         if conn:
             conn.close()
 
-    return batch_stats
+    # Per-source new counts (by primary source of each stored paper)
+    new_by_src: dict[str, int] = {
+        "arxiv": 0, "semantic_scholar": 0, "openalex": 0
+    }
+    for p in unique:
+        src = p.source if p.source in new_by_src else "openalex"
+        new_by_src[src] += 1
+
+    return {
+        "run_id":    run_id,
+        "date_from": date_from,
+        "date_to":   date_to,
+        "arxiv": {
+            "raw":       mem.raw_count("arxiv"),
+            "unique":    new_by_src["arxiv"],
+            "cross_dup": mem.cross_dup_count("arxiv"),
+        },
+        "s2": {
+            "raw":       mem.raw_count("semantic_scholar"),
+            "unique":    new_by_src["semantic_scholar"],
+            "cross_dup": mem.cross_dup_count("semantic_scholar"),
+        },
+        "openalex": {
+            "raw":       mem.raw_count("openalex"),
+            "unique":    new_by_src["openalex"],
+            "cross_dup": mem.cross_dup_count("openalex"),
+        },
+        "total_new": total_new,
+    }
 
 
 async def main():
@@ -174,7 +207,7 @@ async def main():
         "--source",
         choices=["all", "arxiv", "s2", "oa"],
         default="all",
-        help="소스 선택: all(기본) / arxiv / s2 / oa",
+        help="Source selection: all (default) / arxiv / s2 / oa",
     )
     args = parser.parse_args()
 
@@ -241,7 +274,7 @@ async def main():
 
         print(f"{'─'*52}")
         print(
-            f"  배치 {i+1}/{len(date_ranges)} "
+            f"  Batch {i+1}/{len(date_ranges)} "
             f"| {date_from} ~ {date_to}"
         )
         print(f"{'─'*52}")
@@ -296,31 +329,25 @@ async def main():
         print(
             f"\n  arXiv    raw {batch['arxiv'].get('raw',0):>5} "
             f"→ new {batch['arxiv'].get('unique',0):>4} "
-            f"(dup DOI:{batch['arxiv'].get('dup_by_doi',0)} "
-            f"arXiv:{batch['arxiv'].get('dup_by_arxiv',0)} "
-            f"batch:{batch['arxiv'].get('dup_in_batch',0)})"
+            f"(cross-dup: {batch['arxiv'].get('cross_dup',0)})"
         )
         print(
             f"  S2       raw {batch['s2'].get('raw',0):>5} "
             f"→ new {batch['s2'].get('unique',0):>4} "
-            f"(dup DOI:{batch['s2'].get('dup_by_doi',0)} "
-            f"arXiv:{batch['s2'].get('dup_by_arxiv',0)} "
-            f"batch:{batch['s2'].get('dup_in_batch',0)})"
+            f"(cross-dup: {batch['s2'].get('cross_dup',0)})"
         )
         print(
             f"  OpenAlex raw {batch['openalex'].get('raw',0):>5} "
             f"→ new {batch['openalex'].get('unique',0):>4} "
-            f"(dup DOI:{batch['openalex'].get('dup_by_doi',0)} "
-            f"arXiv:{batch['openalex'].get('dup_by_arxiv',0)} "
-            f"batch:{batch['openalex'].get('dup_in_batch',0)})"
+            f"(cross-dup: {batch['openalex'].get('cross_dup',0)})"
         )
-        print(f"  배치 신규: {batch['total_new']}개")
+        print(f"  Batch new: {batch['total_new']}")
 
         # Delay between batches — longer if OA hit a 429 this batch
         if i < len(date_ranges) - 1:
             oa_raw = batch["openalex"].get("raw", 0)
             if args.source in ("all", "oa") and oa_raw == 0:
-                print("  [OA] 이전 배치 429 감지 → 90초 쿨다운 대기 중...")
+                print("  [OA] Previous batch 429 detected → waiting 90s cooldown...")
                 await asyncio.sleep(90)
             else:
                 await asyncio.sleep(5)
@@ -330,22 +357,22 @@ async def main():
 
     print(f"""
 ╔══════════════════════════════════════════════════╗
-║   PaperFeed v2 — 수집 완료                       ║
+║   PaperFeed v2 — Collection Complete             ║
 ╠══════════════════════════════════════════════════╣
 ║  Topic      : {config.topic_overview:<34}║
 ║  Mode       : {mode:<34}║
 ║  Batches    : {len(date_ranges):<34}║
 ╠══════════════════════════════════════════════════╣
-║  arXiv   수집 raw : {total['raw_arxiv']:<28}║
-║  arXiv   신규     : {total['new_arxiv']:<28}║
-║  S2      수집 raw : {total['raw_s2']:<28}║
-║  S2      신규     : {total['new_s2']:<28}║
-║  OpenAlex수집 raw : {total['raw_oa']:<28}║
-║  OpenAlex신규     : {total['new_oa']:<28}║
+║  arXiv    raw fetched : {total['raw_arxiv']:<23}║
+║  arXiv    new stored  : {total['new_arxiv']:<23}║
+║  S2       raw fetched : {total['raw_s2']:<23}║
+║  S2       new stored  : {total['new_s2']:<23}║
+║  OpenAlex raw fetched : {total['raw_oa']:<23}║
+║  OpenAlex new stored  : {total['new_oa']:<23}║
 ╠══════════════════════════════════════════════════╣
-║  총 신규 저장     : {total['total_new']:<28}║
-║  DB 전체 논문     : {str(db_total):<28}║
-║  Dry run        : {str(args.dry_run):<28}║
+║  Total new stored     : {total['total_new']:<23}║
+║  Total papers in DB   : {str(db_total):<23}║
+║  Dry run              : {str(args.dry_run):<23}║
 ╚══════════════════════════════════════════════════╝
 """)
 

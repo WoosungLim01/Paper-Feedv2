@@ -25,14 +25,14 @@ function formatDate(str) {
   if (!str) return "—";
   try {
     const d = new Date(str);
-    return d.toLocaleDateString("ko-KR", { year: "numeric", month: "long", day: "numeric" });
+    return d.toLocaleDateString("en-US", { year: "numeric", month: "long", day: "numeric" });
   } catch { return str; }
 }
 
 function formatDateShort(str) {
   if (!str) return "—";
   try {
-    return new Date(str).toLocaleDateString("ko-KR", { year: "numeric", month: "short" });
+    return new Date(str).toLocaleDateString("en-US", { year: "numeric", month: "short" });
   } catch { return str; }
 }
 
@@ -44,11 +44,11 @@ function groupByYearMonth(papers) {
   const groups = {};
   for (const p of papers) {
     const dateStr = p.date || (p.year ? `${p.year}-01-01` : null);
-    let key = "날짜 불명";
+    let key = "Unknown Date";
     if (dateStr) {
       try {
         const d = new Date(dateStr);
-        key = `${d.getFullYear()}년 ${d.getMonth() + 1}월`;
+        key = d.toLocaleDateString("en-US", { year: "numeric", month: "long" });
       } catch {}
     }
     if (!groups[key]) groups[key] = [];
@@ -58,8 +58,7 @@ function groupByYearMonth(papers) {
   return Object.fromEntries(
     Object.entries(groups).sort((a, b) => {
       const parse = s => {
-        const m = s.match(/(\d{4})년 (\d+)월/);
-        return m ? parseInt(m[1]) * 100 + parseInt(m[2]) : 0;
+        try { return new Date(s).getTime(); } catch { return 0; }
       };
       return parse(b[0]) - parse(a[0]);
     })
@@ -108,7 +107,7 @@ function PaperCard({ paper, starred, onStar }) {
 
   const authors = paper.authors || [];
   const displayAuthors = authors.length > 3
-    ? authors.slice(0, 3).join(", ") + ` 외 ${authors.length - 3}명`
+    ? authors.slice(0, 3).join(", ") + ` and ${authors.length - 3} more`
     : authors.join(", ");
 
   const sourceHits = paper.source_hits || [paper.source].filter(Boolean);
@@ -135,11 +134,11 @@ function PaperCard({ paper, starred, onStar }) {
           className="flex-1 font-bold text-blue-700 dark:text-blue-400 hover:underline leading-snug"
           style={{ fontSize: "15px" }}
         >
-          {paper.title || "(제목 없음)"}
+          {paper.title || "(No title)"}
         </a>
         <button
           onClick={() => onStar(pid)}
-          title={starred ? "즐겨찾기 해제" : "즐겨찾기"}
+          title={starred ? "Unstar" : "Star"}
           className={`flex-shrink-0 mt-0.5 text-lg transition-colors
             ${starred ? "text-yellow-400" : "text-gray-300 dark:text-gray-600 hover:text-yellow-400"}`}
         >★</button>
@@ -148,12 +147,12 @@ function PaperCard({ paper, starred, onStar }) {
       {/* Badges */}
       <div className="flex flex-wrap gap-1 items-center mb-2">
         {sourceHits.map(s => <SourceBadge key={s} src={s} />)}
-        {isMulti && <span className="badge-multi">멀티소스 ✓</span>}
+        {isMulti && <span className="badge-multi">Multi-source ✓</span>}
         {paper.paper_type && (
           <span className={typeClass}>{TYPE_LABELS[paper.paper_type] || paper.paper_type}</span>
         )}
         {paper.citation_count > 0 && (
-          <span className="citation-badge ml-1">인용 {paper.citation_count.toLocaleString()}</span>
+          <span className="citation-badge ml-1">Cited {paper.citation_count.toLocaleString()}</span>
         )}
       </div>
 
@@ -177,7 +176,7 @@ function PaperCard({ paper, starred, onStar }) {
               onClick={() => setExpanded(!expanded)}
               className="ml-1 text-blue-500 hover:underline text-xs"
             >
-              {expanded ? "접기" : "더 보기"}
+              {expanded ? "Show less" : "Show more"}
             </button>
           )}
         </p>
@@ -215,7 +214,7 @@ function MonthGroup({ label, papers, starred, onStar }) {
         className="flex items-center gap-2 text-sm font-semibold text-gray-600 dark:text-gray-400 mb-3 hover:text-indigo-600 dark:hover:text-indigo-400"
       >
         <span>{open ? "▼" : "▶"}</span>
-        <span>{label} ({papers.length}건)</span>
+        <span>{label} ({papers.length})</span>
       </button>
       {open && papers.map((p, i) => (
         <PaperCard
@@ -295,7 +294,7 @@ function PapersPage({ papers, config, starred, onStar }) {
 
         {/* Star filter */}
         <div>
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">보기</p>
+          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">View</p>
           <button
             onClick={() => setStarOnly(!starOnly)}
             className={`w-full text-left text-sm px-2 py-1.5 rounded transition-colors
@@ -303,13 +302,13 @@ function PapersPage({ papers, config, starred, onStar }) {
                 ? "bg-yellow-100 dark:bg-yellow-900/30 text-yellow-700 dark:text-yellow-300 font-semibold"
                 : "text-gray-600 dark:text-gray-400 hover:bg-gray-100 dark:hover:bg-gray-800"}`}
           >
-            ★ 즐겨찾기만 ({[...starred].length})
+            ★ Starred only ({[...starred].length})
           </button>
         </div>
 
         {/* Source filter */}
         <div>
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">소스</p>
+          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Source</p>
           {Object.entries(SOURCE_LABELS).map(([k, label]) => (
             <label key={k} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer mb-1">
               <input
@@ -325,7 +324,7 @@ function PapersPage({ papers, config, starred, onStar }) {
 
         {/* Type filter */}
         <div>
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">논문 유형</p>
+          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Type</p>
           {Object.entries(TYPE_LABELS).map(([k, label]) => (
             <label key={k} className="flex items-center gap-2 text-sm text-gray-700 dark:text-gray-300 cursor-pointer mb-1">
               <input
@@ -341,7 +340,7 @@ function PapersPage({ papers, config, starred, onStar }) {
 
         {/* Year range */}
         <div>
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">연도</p>
+          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 uppercase tracking-wide mb-2">Year</p>
           <div className="flex items-center gap-2">
             <input type="number" value={yearFrom} min="2000" max="2030"
               onChange={e => setYearFrom(+e.target.value)}
@@ -362,7 +361,7 @@ function PapersPage({ papers, config, starred, onStar }) {
         <div className="flex items-center gap-3 mb-5 flex-wrap">
           <input
             type="text"
-            placeholder="제목 · 초록 · 저자 검색..."
+            placeholder="Search title, abstract, authors..."
             value={search}
             onChange={e => setSearch(e.target.value)}
             className="flex-1 min-w-48 border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-800 dark:text-white focus:outline-none focus:ring-2 focus:ring-indigo-400"
@@ -372,12 +371,12 @@ function PapersPage({ papers, config, starred, onStar }) {
             onChange={e => setSortBy(e.target.value)}
             className="border border-gray-300 dark:border-gray-600 rounded-lg px-3 py-2 text-sm dark:bg-gray-800 dark:text-white focus:outline-none"
           >
-            <option value="date">최신순</option>
-            <option value="citation">인용수순</option>
-            <option value="source">소스수순</option>
+            <option value="date">Latest</option>
+            <option value="citation">Most Cited</option>
+            <option value="source">Most Sources</option>
           </select>
           <span className="text-sm text-gray-500 dark:text-gray-400 whitespace-nowrap">
-            {filtered.length.toLocaleString()}건
+            {filtered.length.toLocaleString()} results
           </span>
         </div>
 
@@ -385,7 +384,7 @@ function PapersPage({ papers, config, starred, onStar }) {
         {papers.length === 0 && (
           <div className="text-center mt-24 text-gray-400 dark:text-gray-600">
             <p className="text-4xl mb-4">📭</p>
-            <p className="text-base mb-2">수집된 논문이 없습니다.</p>
+            <p className="text-base mb-2">No papers collected yet.</p>
             <code className="text-xs bg-gray-100 dark:bg-gray-800 px-3 py-1.5 rounded block mt-2 max-w-sm mx-auto">
               python -m app.run → python -m app.export
             </code>
@@ -410,7 +409,7 @@ function PapersPage({ papers, config, starred, onStar }) {
               onClick={() => setPage(p => p + 1)}
               className="px-6 py-2 rounded-lg border border-indigo-400 text-indigo-600 dark:text-indigo-400 text-sm hover:bg-indigo-50 dark:hover:bg-indigo-900/20 transition-colors"
             >
-              더 보기 ({filtered.length - paged.length}건 남음)
+              Load more ({filtered.length - paged.length} remaining)
             </button>
           </div>
         )}
@@ -422,9 +421,9 @@ function PapersPage({ papers, config, starred, onStar }) {
 // ─── HistoryPage ─────────────────────────────────────────────────────────────
 
 function HistoryPage({ history }) {
-  const runs = [...history].sort((a, b) =>
-    new Date(b.executed_at) - new Date(a.executed_at)
-  );
+  const runs = [...history]
+    .filter(r => (r.total_new || 0) > 0)
+    .sort((a, b) => new Date(b.executed_at) - new Date(a.executed_at));
 
   const totalNew = runs.reduce((s, r) => s + (r.total_new || 0), 0);
   const totalRun = runs.reduce((s, r) =>
@@ -433,14 +432,14 @@ function HistoryPage({ history }) {
   return (
     <div className="p-6 max-w-4xl mx-auto">
       <div className="flex items-baseline gap-4 mb-6">
-        <h1 className="text-xl font-bold text-gray-900 dark:text-white">실행 기록</h1>
+        <h1 className="text-xl font-bold text-gray-900 dark:text-white">Run History</h1>
         <span className="text-sm text-gray-500 dark:text-gray-400">
-          총 {runs.length}회 · raw {totalRun.toLocaleString()}개 수집 · {totalNew.toLocaleString()}개 저장
+          {runs.length} runs · {totalRun.toLocaleString()} raw fetched · {totalNew.toLocaleString()} stored
         </span>
       </div>
 
       {runs.length === 0 && (
-        <p className="text-gray-400 dark:text-gray-600 text-sm">실행 기록이 없습니다.</p>
+        <p className="text-gray-400 dark:text-gray-600 text-sm">No run history yet.</p>
       )}
 
       {runs.map((run, i) => (
@@ -467,7 +466,7 @@ function HistoryPage({ history }) {
                 </span>
               </div>
               <span className="text-sm font-bold text-green-600 dark:text-green-400">
-                +{(run.total_new || 0).toLocaleString()} 신규
+                +{(run.total_new || 0).toLocaleString()} new
               </span>
             </div>
           </div>
@@ -475,21 +474,21 @@ function HistoryPage({ history }) {
           {/* Source stats */}
           <div className="px-5 py-3 grid grid-cols-3 gap-4 text-xs">
             {[
-              { key: "arxiv",            label: "arXiv",            cls: "text-blue-600 dark:text-blue-400" },
-              { key: "s2",               label: "Semantic Scholar", cls: "text-green-600 dark:text-green-400" },
-              { key: "oa",               label: "OpenAlex",         cls: "text-purple-600 dark:text-purple-400" },
+              { key: "arxiv", label: "arXiv",            cls: "text-blue-600 dark:text-blue-400" },
+              { key: "s2",    label: "Semantic Scholar",  cls: "text-green-600 dark:text-green-400" },
+              { key: "oa",    label: "OpenAlex",          cls: "text-purple-600 dark:text-purple-400" },
             ].map(({ key, label, cls }) => (
               <div key={key}>
                 <p className={`font-semibold mb-1 ${cls}`}>{label}</p>
                 <div className="text-gray-500 dark:text-gray-400 space-y-0.5">
-                  <p>수집 raw: <span className="font-mono text-gray-700 dark:text-gray-300">
+                  <p>Raw fetched: <span className="font-mono text-gray-700 dark:text-gray-300">
                     {(run[`source_${key}_raw`] || 0).toLocaleString()}
                   </span></p>
-                  <p>신규 저장: <span className="font-mono text-green-600 dark:text-green-400">
+                  <p>New stored: <span className="font-mono text-green-600 dark:text-green-400">
                     {(run[`source_${key}_new`] || 0).toLocaleString()}
                   </span></p>
                   {run[`source_${key}_raw`] > 0 && (
-                    <p>효율: <span className="font-mono">
+                    <p>Efficiency: <span className="font-mono">
                       {((run[`source_${key}_new`] / run[`source_${key}_raw`]) * 100).toFixed(0)}%
                     </span></p>
                   )}
@@ -499,284 +498,6 @@ function HistoryPage({ history }) {
           </div>
         </div>
       ))}
-    </div>
-  );
-}
-
-// ─── ChartCanvas ─────────────────────────────────────────────────────────────
-
-function ChartCanvas({ builder, deps, style }) {
-  const canvasRef = useRef(null);
-  const chartRef  = useRef(null);
-
-  useEffect(() => {
-    if (!canvasRef.current || typeof Chart === "undefined") return;
-    if (chartRef.current) { chartRef.current.destroy(); chartRef.current = null; }
-    chartRef.current = builder(canvasRef.current);
-    return () => { if (chartRef.current) { chartRef.current.destroy(); chartRef.current = null; } };
-  }, deps); // eslint-disable-line react-hooks/exhaustive-deps
-
-  if (typeof Chart === "undefined")
-    return <p className="text-xs text-gray-400 py-8 text-center">Chart.js 로딩 중...</p>;
-  return <canvas ref={canvasRef} style={style} />;
-}
-
-// ─── AnalyticsPage ───────────────────────────────────────────────────────────
-
-function AnalyticsPage({ papers, history, starred, darkMode }) {
-  const txt  = darkMode ? "#9ca3af" : "#6b7280";
-  const grid = darkMode ? "#374151" : "#e5e7eb";
-  const bg   = darkMode ? "#1f2937" : "#ffffff";
-
-  // ── derived ──
-  const srcCount = { arxiv: 0, semantic_scholar: 0, openalex: 0 };
-  const yearMap  = {};
-  const typeMap  = {};
-  let   citMax   = 0;
-  const citBuckets = [0,0,0,0,0]; // 0, 1-9, 10-99, 100-999, 1000+
-
-  for (const p of papers) {
-    const srcs = p.source_hits || [p.source];
-    for (const s of srcs) if (s in srcCount) srcCount[s]++;
-    const yr = p.year;
-    if (yr && yr > 2000) yearMap[yr] = (yearMap[yr] || 0) + 1;
-    const pt = p.paper_type || "unknown";
-    typeMap[pt] = (typeMap[pt] || 0) + 1;
-    const c = p.citation_count || 0;
-    if (c > citMax) citMax = c;
-    if      (c === 0)   citBuckets[0]++;
-    else if (c < 10)    citBuckets[1]++;
-    else if (c < 100)   citBuckets[2]++;
-    else if (c < 1000)  citBuckets[3]++;
-    else                citBuckets[4]++;
-  }
-
-  const years = Object.keys(yearMap).sort();
-
-  // batch harvest bar
-  const batchRuns = [...history]
-    .sort((a, b) => new Date(a.executed_at) - new Date(b.executed_at))
-    .slice(-10);
-
-  const deps = [papers.length, history.length, darkMode];
-
-  // 1. Source distribution — doughnut
-  const srcDonut = cv => new Chart(cv, {
-    type: "doughnut",
-    data: {
-      labels: ["arXiv", "Semantic Scholar", "OpenAlex"],
-      datasets: [{
-        data: [srcCount.arxiv, srcCount.semantic_scholar, srcCount.openalex],
-        backgroundColor: ["#6366f1","#22c55e","#f59e0b"],
-        borderColor: bg, borderWidth: 3, hoverOffset: 6,
-      }],
-    },
-    options: {
-      cutout: "68%", responsive: true,
-      plugins: {
-        legend: { position: "bottom", labels: { color: txt, font: { size: 11 }, padding: 12 } },
-        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed.toLocaleString()}건` } },
-      },
-    },
-  });
-
-  // 2. Paper type — doughnut
-  const typeDonut = cv => new Chart(cv, {
-    type: "doughnut",
-    data: {
-      labels: ["Journal Article", "Preprint", "Conference", "기타"],
-      datasets: [{
-        data: [typeMap.article||0, typeMap.preprint||0, typeMap.conference||0, typeMap.unknown||0],
-        backgroundColor: ["#38bdf8","#fb923c","#ec4899","#94a3b8"],
-        borderColor: bg, borderWidth: 3, hoverOffset: 6,
-      }],
-    },
-    options: {
-      cutout: "68%", responsive: true,
-      plugins: {
-        legend: { position: "bottom", labels: { color: txt, font: { size: 11 }, padding: 12 } },
-        tooltip: { callbacks: { label: ctx => ` ${ctx.label}: ${ctx.parsed.toLocaleString()}건` } },
-      },
-    },
-  });
-
-  // 3. Year distribution — bar
-  const yearBar = cv => new Chart(cv, {
-    type: "bar",
-    data: {
-      labels: years,
-      datasets: [{
-        label: "논문 수",
-        data: years.map(y => yearMap[y]),
-        backgroundColor: years.map((_, i) => `hsl(${230 + i * 12}, 70%, ${darkMode ? 60 : 52}%)`),
-        borderRadius: 4,
-      }],
-    },
-    options: {
-      responsive: true,
-      scales: {
-        x: { ticks: { color: txt }, grid: { color: grid } },
-        y: { ticks: { color: txt, callback: v => v.toLocaleString() }, grid: { color: grid } },
-      },
-      plugins: { legend: { display: false } },
-    },
-  });
-
-  // 4. Citation distribution — bar
-  const citBar = cv => new Chart(cv, {
-    type: "bar",
-    data: {
-      labels: ["인용 0", "1~9", "10~99", "100~999", "1000+"],
-      datasets: [{
-        label: "논문 수",
-        data: citBuckets,
-        backgroundColor: ["#94a3b8","#60a5fa","#34d399","#f59e0b","#f87171"],
-        borderRadius: 4,
-      }],
-    },
-    options: {
-      responsive: true,
-      scales: {
-        x: { ticks: { color: txt }, grid: { color: grid } },
-        y: { ticks: { color: txt, callback: v => v.toLocaleString() }, grid: { color: grid } },
-      },
-      plugins: { legend: { display: false } },
-    },
-  });
-
-  // 5. Batch harvest — grouped bar (raw vs new)
-  const batchBar = cv => new Chart(cv, {
-    type: "bar",
-    data: {
-      labels: batchRuns.map(r => r.date_from ? r.date_from.slice(0, 7) : formatDateShort(r.executed_at)),
-      datasets: [
-        {
-          label: "arXiv 신규",
-          data: batchRuns.map(r => r.source_arxiv_new || 0),
-          backgroundColor: "rgba(99,102,241,0.75)", borderRadius: 3,
-        },
-        {
-          label: "S2 신규",
-          data: batchRuns.map(r => r.source_s2_new || 0),
-          backgroundColor: "rgba(34,197,94,0.75)", borderRadius: 3,
-        },
-        {
-          label: "OA 신규",
-          data: batchRuns.map(r => r.source_oa_new || 0),
-          backgroundColor: "rgba(245,158,11,0.75)", borderRadius: 3,
-        },
-      ],
-    },
-    options: {
-      responsive: true,
-      scales: {
-        x: { stacked: true, ticks: { color: txt, font: { size: 10 } }, grid: { color: grid } },
-        y: { stacked: true, ticks: { color: txt, callback: v => v.toLocaleString() }, grid: { color: grid } },
-      },
-      plugins: { legend: { labels: { color: txt, font: { size: 11 }, padding: 10 } } },
-    },
-  });
-
-  // ── stat cards ──
-  const totalCitations = papers.reduce((s, p) => s + (p.citation_count || 0), 0);
-  const multiSrc = papers.filter(p => (p.source_count || 1) > 1).length;
-  const topYear  = years.sort((a, b) => yearMap[b] - yearMap[a])[0];
-
-  const statCards = [
-    { label: "총 논문",      value: papers.length.toLocaleString(), sub: `★ ${starred.size} 즐겨찾기`,   color: "text-indigo-600 dark:text-indigo-400" },
-    { label: "총 인용 합계", value: totalCitations.toLocaleString(),  sub: `최고 인용 ${citMax.toLocaleString()}회`, color: "text-blue-600 dark:text-blue-400" },
-    { label: "멀티소스",      value: multiSrc.toLocaleString(),        sub: "2개 이상 소스 중복 수집",     color: "text-purple-600 dark:text-purple-400" },
-    { label: "실행 횟수",    value: history.length.toLocaleString(),  sub: `최다 연도: ${topYear || "—"}`, color: "text-green-600 dark:text-green-400" },
-  ];
-
-  const Card = ({ title, subtitle, children, cls = "" }) => (
-    <div className={`bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-5 ${cls}`}>
-      {title && (
-        <div className="mb-4">
-          <h2 className="font-semibold text-gray-800 dark:text-gray-200 text-sm">{title}</h2>
-          {subtitle && <p className="text-xs text-gray-400 dark:text-gray-500 mt-0.5">{subtitle}</p>}
-        </div>
-      )}
-      {children}
-    </div>
-  );
-
-  return (
-    <div className="h-full overflow-y-auto p-6 bg-gray-50 dark:bg-gray-950">
-      <div className="mb-6">
-        <h1 className="text-xl font-bold text-gray-900 dark:text-white">Analytics</h1>
-        <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">파이프라인 성능 · 수집 인사이트</p>
-      </div>
-
-      {/* Stat cards */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {statCards.map(({ label, value, sub, color }) => (
-          <div key={label} className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
-            <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">{label}</p>
-            <p className={`text-2xl font-bold ${color}`}>{value}</p>
-            <p className="text-xs text-gray-400 dark:text-gray-500 mt-1">{sub}</p>
-          </div>
-        ))}
-      </div>
-
-      {/* Row 1: Source + Type donuts */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-5 mb-5">
-        <Card title="소스별 분포" subtitle="각 소스에서 수집된 논문 수">
-          <ChartCanvas builder={srcDonut} deps={deps} style={{ maxHeight: 240 }} />
-        </Card>
-        <Card title="논문 유형 분포" subtitle="article · preprint · conference">
-          <ChartCanvas builder={typeDonut} deps={deps} style={{ maxHeight: 240 }} />
-        </Card>
-      </div>
-
-      {/* Row 2: Year distribution */}
-      <Card title="연도별 논문 수" subtitle="수집된 논문의 출판 연도 분포" cls="mb-5">
-        <ChartCanvas builder={yearBar} deps={deps} style={{ maxHeight: 260 }} />
-      </Card>
-
-      {/* Row 3: Citation distribution */}
-      <Card title="인용수 분포" subtitle="수집된 논문의 인용 수 구간별 분포" cls="mb-5">
-        <ChartCanvas builder={citBar} deps={deps} style={{ maxHeight: 220 }} />
-      </Card>
-
-      {/* Row 4: Batch harvest */}
-      <Card title="배치별 신규 저장 수" subtitle="최근 10회 실행 — 소스별 신규 논문 누적" cls="mb-5">
-        <ChartCanvas builder={batchBar} deps={deps} style={{ maxHeight: 270 }} />
-      </Card>
-
-      {/* Quick insights */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">최다 소스</p>
-          {(() => {
-            const top = Object.entries(srcCount).sort((a,b) => b[1]-a[1])[0];
-            return top ? (
-              <>
-                <p className="text-lg font-bold text-indigo-600 dark:text-indigo-400">{SOURCE_LABELS[top[0]]}</p>
-                <p className="text-xs text-gray-400 mt-1">{top[1].toLocaleString()}건 수집</p>
-              </>
-            ) : <p className="text-gray-400 text-sm">데이터 없음</p>;
-          })()}
-        </div>
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">최다 출판 연도</p>
-          {topYear ? (
-            <>
-              <p className="text-lg font-bold text-green-600 dark:text-green-400">{topYear}</p>
-              <p className="text-xs text-gray-400 mt-1">{(yearMap[topYear]||0).toLocaleString()}건</p>
-            </>
-          ) : <p className="text-gray-400 text-sm">데이터 없음</p>}
-        </div>
-        <div className="bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-xl p-4">
-          <p className="text-xs font-semibold text-gray-500 dark:text-gray-400 mb-2">고인용 논문 (100+)</p>
-          <p className="text-lg font-bold text-amber-600 dark:text-amber-400">
-            {(citBuckets[3] + citBuckets[4]).toLocaleString()}건
-          </p>
-          <p className="text-xs text-gray-400 mt-1">
-            전체의 {papers.length > 0 ? (((citBuckets[3]+citBuckets[4])/papers.length)*100).toFixed(1) : 0}%
-          </p>
-        </div>
-      </div>
     </div>
   );
 }
@@ -822,9 +543,8 @@ function App() {
   }, []);
 
   const tabs = [
-    ["papers",    "Papers",    papers.length],
-    ["history",   "History",   history.length],
-    ["analytics", "Analytics", null],
+    ["papers",  "Papers",  papers.length],
+    ["history", "History", history.length],
   ];
 
   return (
@@ -866,7 +586,7 @@ function App() {
             <span className="text-blue-500 status-pulse font-medium capitalize">{status.status}...</span>
           )}
           {status?.last_run && (
-            <span className="hidden sm:inline">최종 실행: {formatDateShort(status.last_run)}</span>
+            <span className="hidden sm:inline">Last run: {formatDateShort(status.last_run)}</span>
           )}
           {starred.size > 0 && <span className="text-yellow-500">★ {starred.size}</span>}
           <button
@@ -884,13 +604,9 @@ function App() {
           <div className="p-6"><SkeletonCard /><SkeletonCard /><SkeletonCard /></div>
         ) : tab === "papers" ? (
           <PapersPage papers={papers} config={config} starred={starred} onStar={handleStar} />
-        ) : tab === "history" ? (
-          <div className="h-full overflow-y-auto">
-            <HistoryPage history={history} />
-          </div>
         ) : (
           <div className="h-full overflow-y-auto">
-            <AnalyticsPage papers={papers} history={history} starred={starred} darkMode={darkMode} />
+            <HistoryPage history={history} />
           </div>
         )}
       </div>

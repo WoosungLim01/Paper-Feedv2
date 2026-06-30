@@ -173,23 +173,24 @@ async def fetch_arxiv(config: SurveyConfig,
         feed    = feedparser.parse(resp.text)
         entries = feed.entries
     except Exception as e:
-        print(f"[arXiv] 오류: {e}")
+        print(f"[arXiv] error: {e}")
         return []
 
+    # pop() pattern: consume R while building N — avoids holding both in memory simultaneously
+    entries = list(feed.entries)
     papers: list[RawPaper] = []
-    for entry in entries:
-        # feedparser returns AttributeDict — convert to plain dict
-        entry_dict = {
-            k: v for k, v in entry.items()
-        }
+    while entries:
+        entry = entries.pop()
+        entry_dict = {k: v for k, v in entry.items()}
         paper = normalize_arxiv(entry_dict)
         if paper is None:
             continue
         if _in_range(paper.date, date_from, date_to):
             papers.append(paper)
+    papers.reverse()  # restore order (pop processes back-to-front)
 
     await asyncio.sleep(3)
-    print(f"[arXiv] {date_from}~{date_to} → {len(papers)}개")
+    print(f"[arXiv] {date_from}~{date_to} → {len(papers)} papers")
     return papers
 
 
@@ -223,7 +224,7 @@ async def fetch_semantic_scholar(config: SurveyConfig,
                     params=params
                 )
                 if resp.status_code == 429:
-                    print(f"[S2] Rate limit → 60초 대기 ({kw})")
+                    print(f"[S2] Rate limit → waiting 60s ({kw})")
                     await asyncio.sleep(60)
                     resp = await client.get(
                         "https://api.semanticscholar.org"
@@ -231,7 +232,7 @@ async def fetch_semantic_scholar(config: SurveyConfig,
                         params=params
                     )
                 if resp.status_code != 200:
-                    print(f"[S2] 오류 {resp.status_code} ({kw})")
+                    print(f"[S2] error {resp.status_code} ({kw})")
                     await asyncio.sleep(1.5)
                     continue
 
@@ -239,11 +240,14 @@ async def fetch_semantic_scholar(config: SurveyConfig,
                 raw_papers = data.get("data", [])
 
             except Exception as e:
-                print(f"[S2] 오류 ({kw}): {e}")
+                print(f"[S2] error ({kw}): {e}")
                 await asyncio.sleep(1.5)
                 continue
 
-            for p in raw_papers:
+            # pop() pattern: consume raw_papers while normalizing
+            raw_papers = list(raw_papers)
+            while raw_papers:
+                p = raw_papers.pop()
                 paper = normalize_s2(p)
                 if paper is None:
                     continue
@@ -260,23 +264,26 @@ async def fetch_semantic_scholar(config: SurveyConfig,
                     if y_from <= paper.year <= y_to:
                         all_papers.append(paper)
 
-            print(f"[S2] '{kw}' 완료")
+            print(f"[S2] '{kw}' done")
             await asyncio.sleep(1.5)
 
-    print(f"[S2] {date_from}~{date_to} 총 → {len(all_papers)}개")
+    print(f"[S2] {date_from}~{date_to} total → {len(all_papers)} papers")
     return all_papers
 
 
 async def fetch_openalex(config: SurveyConfig,
                           date_from: str,
-                          date_to:   str) -> list[RawPaper]:
+                          date_to:   str):
     """
+    Async generator — yields list[RawPaper] per page (200 items).
+    Caller processes each page immediately, keeping peak memory at 200 papers.
+
     Single query combining all keywords with OR.
     Exact date range via from/to_publication_date filter (API level).
     Cursor-based pagination until no next_cursor.
     Polite pool: User-Agent with email.
     Rate limit:
-      - sleep 2s between cursor pages (up from 1s)
+      - sleep 2s between cursor pages
       - 429 handling: read Retry-After header, sleep, retry up to MAX_RETRIES
       - give up batch after MAX_RETRIES consecutive 429s
     """
@@ -287,9 +294,8 @@ async def fetch_openalex(config: SurveyConfig,
     headers = {
         "User-Agent": f"PaperFeed/2.0 (mailto:{email})"
     }
-    params      = build_openalex_params(config, date_from, date_to)
-    all_papers: list[RawPaper] = []
-    page_count  = 0
+    params     = build_openalex_params(config, date_from, date_to)
+    page_count = 0
 
     async with httpx.AsyncClient(
         headers=headers, timeout=REQUEST_TIMEOUT
@@ -304,7 +310,7 @@ async def fetch_openalex(config: SurveyConfig,
                         params=params
                     )
                 except Exception as e:
-                    print(f"[OA] 요청 오류: {e}")
+                    print(f"[OA] request error: {e}")
                     break
 
                 if resp.status_code == 200:
@@ -314,44 +320,49 @@ async def fetch_openalex(config: SurveyConfig,
                     wait = min(wait, 300)  # cap at 5 min
                     print(
                         f"[OA] 429 rate-limit → "
-                        f"{wait}초 대기 후 재시도 "
+                        f"waiting {wait}s, retrying "
                         f"({attempt}/{MAX_RETRIES})"
                     )
                     await asyncio.sleep(wait)
                 else:
-                    print(f"[OA] 오류 {resp.status_code}")
+                    print(f"[OA] error {resp.status_code}")
                     break
             else:
-                # all retries exhausted
-                print(f"[OA] {MAX_RETRIES}회 재시도 실패 → 배치 중단")
+                print(f"[OA] {MAX_RETRIES} retries failed → aborting batch")
                 break
 
             if resp is None or resp.status_code != 200:
                 break
 
-            # ── Parse results ─────────────────────────────
+            # ── Parse & normalize this page ───────────────
             try:
                 data        = resp.json()
-                works       = data.get("results", [])
+                works       = list(data.get("results", []))
                 next_cursor = data.get("meta", {}).get("next_cursor")
             except Exception as e:
-                print(f"[OA] JSON 파싱 오류: {e}")
+                print(f"[OA] JSON parse error: {e}")
                 break
 
             if not works:
                 break
 
-            for w in works:
+            # pop() pattern: consume works(R) while building page_papers(N)
+            page_papers: list[RawPaper] = []
+            while works:
+                w = works.pop()
                 paper = normalize_openalex(w)
                 if paper:
-                    all_papers.append(paper)
+                    page_papers.append(paper)
+            page_papers.reverse()  # restore order (pop processes back-to-front)
 
             page_count += 1
             print(
-                f"[OA] 페이지 {page_count} → "
-                f"누적 {len(all_papers)}개",
+                f"[OA] page {page_count} → {len(page_papers)} papers",
                 end="\r"
             )
+
+            if page_papers:
+                yield page_papers  # caller processes immediately → memory freed
 
             if not next_cursor:
                 break
@@ -360,8 +371,4 @@ async def fetch_openalex(config: SurveyConfig,
             params["cursor"] = next_cursor
             await asyncio.sleep(PAGE_SLEEP)
 
-    print(
-        f"[OA] {date_from}~{date_to} → "
-        f"{len(all_papers)}개 ({page_count}페이지)"
-    )
-    return all_papers
+    print(f"\n[OA] {date_from}~{date_to} → {page_count} pages complete")

@@ -1,16 +1,12 @@
 """
-PaperFeed v2 — DB-aware incremental deduplication
+PaperFeed v2 — In-memory cross-source deduplication store
 
-Strategy:
-  1. Load existing doi + arxiv_id sets from DB into memory
-     (fast O(1) set lookup, no per-paper DB query)
-  2. For each incoming paper:
-     a. Check doi vs existing_dois set
-     b. Check arxiv_id vs existing_arxiv_ids set
-     c. Fallback: normalized title+year vs in-batch seen dict
-  3. Return only truly new papers
-  4. Update in-memory sets immediately after each unique paper
-     so subsequent papers in same batch check against it
+Hybrid pipeline:
+  Phase 1  fetch arXiv → S2 → OA(streaming) into InMemoryStore
+             - O(1) cross-source dedup via doi/arxiv_id hash dicts
+             - source_hits merged when same paper found in multiple sources
+  Phase 2  single DB key-set load → filter in-memory vs DB
+  Phase 3  store only truly new papers
 """
 
 import re
@@ -25,88 +21,130 @@ def normalize_title(title: str) -> str:
     ).strip()
 
 
-def dedup_against_db(
-    papers:             list[RawPaper],
-    existing_dois:      set[str],
-    existing_arxiv_ids: set[str],
-    source_name:        str = ""
-) -> tuple[list[RawPaper], dict]:
+class InMemoryStore:
     """
-    Filter papers against DB key sets + in-batch dedup.
+    Cross-source in-memory dedup store for one batch run.
 
-    Args:
-        papers:             Normalized papers from one source
-        existing_dois:      Set of DOIs already in DB (mutable)
-        existing_arxiv_ids: Set of arXiv IDs already in DB (mutable)
-        source_name:        For logging
+    Internal structure:
+      _doi_idx   : doi   → index in _papers   (O(1) lookup)
+      _arxiv_idx : arxiv_id → index in _papers (O(1) lookup)
+      _papers    : ordered list of unique RawPaper objects
 
-    Returns:
-        (unique_papers, stats)
-        unique_papers: papers not in DB and not duplicated in batch
-        stats: detailed duplicate counts
+    Dedup priority (mirrors DB schema):
+      1. DOI exact match
+      2. arXiv ID exact match
 
-    IMPORTANT:
-        existing_dois and existing_arxiv_ids are updated in-place
-        as unique papers are identified. This means the sets
-        automatically account for papers added earlier in the
-        same batch when checking subsequent papers.
+    On duplicate:
+      - source_hits merged into existing paper
+      - missing fields (doi, arxiv_id, abstract, pdf_url) filled in
     """
-    unique:     list[RawPaper]  = []
-    seen_title: dict[str, bool] = {}
 
-    stats = {
-        "total":        len(papers),
-        "unique":       0,
-        "duplicates":   0,
-        "dup_by_doi":   0,
-        "dup_by_arxiv": 0,
-        "dup_in_batch": 0,
-    }
+    def __init__(self):
+        self._doi_idx:   dict[str, int]  = {}
+        self._arxiv_idx: dict[str, int]  = {}
+        self._papers:    list[RawPaper]  = []
 
-    for paper in papers:
-        is_dup = False
+        # Per-source counters
+        self._raw:       dict[str, int]  = {
+            "arxiv": 0, "semantic_scholar": 0, "openalex": 0
+        }
+        self._cross_dup: dict[str, int]  = {
+            "arxiv": 0, "semantic_scholar": 0, "openalex": 0
+        }
 
-        # ── Priority 1: DOI vs DB ──────────────────────────
-        if paper.doi and paper.doi in existing_dois:
-            stats["dup_by_doi"] += 1
-            is_dup = True
+    # ── Public API ────────────────────────────────────────────────────────
 
-        # ── Priority 2: arXiv ID vs DB ────────────────────
-        elif (paper.arxiv_id
-              and paper.arxiv_id in existing_arxiv_ids):
-            stats["dup_by_arxiv"] += 1
-            is_dup = True
+    def add_or_merge(self, paper: RawPaper) -> bool:
+        """
+        Add paper or merge into existing if duplicate.
 
-        # ── Priority 3: title+year in-batch check ─────────
-        if not is_dup:
-            title_key = normalize_title(paper.title or "")
-            year_str  = str(paper.year or "")
-            batch_key = f"{title_key}|{year_str}"
+        Returns:
+          True  — paper is new, added to store
+          False — duplicate found, source_hits merged into existing
+        """
+        src = paper.source
+        if src in self._raw:
+            self._raw[src] += 1
 
-            if batch_key and batch_key in seen_title:
-                stats["dup_in_batch"] += 1
-                is_dup = True
-            elif batch_key:
-                seen_title[batch_key] = True
+        idx = self._find(paper)
 
-        if is_dup:
-            stats["duplicates"] += 1
-        else:
+        if idx is not None:
+            self._merge(idx, paper)
+            if src in self._cross_dup:
+                self._cross_dup[src] += 1
+            return False
+
+        # New paper — add to store
+        new_idx = len(self._papers)
+        self._papers.append(paper)
+        if paper.doi:
+            self._doi_idx[paper.doi] = new_idx
+        if paper.arxiv_id:
+            self._arxiv_idx[paper.arxiv_id] = new_idx
+        return True
+
+    def get_unique_vs_db(
+        self,
+        db_doi_set:      set[str],
+        db_arxiv_id_set: set[str],
+    ) -> list[RawPaper]:
+        """
+        Filter in-memory papers against DB key sets.
+        Single O(n+m) pass — DB key sets loaded once by caller.
+
+        Returns only papers not already in DB.
+        """
+        unique = []
+        for paper in self._papers:
+            if paper.doi      and paper.doi      in db_doi_set:
+                continue
+            if paper.arxiv_id and paper.arxiv_id in db_arxiv_id_set:
+                continue
             unique.append(paper)
-            # Update sets immediately for subsequent papers
-            if paper.doi:
-                existing_dois.add(paper.doi)
-            if paper.arxiv_id:
-                existing_arxiv_ids.add(paper.arxiv_id)
+        return unique
 
-    stats["unique"] = len(unique)
+    def raw_count(self, source: str) -> int:
+        return self._raw.get(source, 0)
 
-    print(
-        f"[dedup:{source_name}] "
-        f"전체 {stats['total']:>5}개 → "
-        f"unique {stats['unique']:>5}개 "
-        f"(DOI중복 {stats['dup_by_doi']} "
-        f"arXiv중복 {stats['dup_by_arxiv']} "
-        f"배치내중복 {stats['dup_in_batch']})"
-    )
-    return unique, stats
+    def cross_dup_count(self, source: str) -> int:
+        return self._cross_dup.get(source, 0)
+
+    @property
+    def total(self) -> int:
+        return len(self._papers)
+
+    # ── Internal ──────────────────────────────────────────────────────────
+
+    def _find(self, paper: RawPaper) -> "int | None":
+        """Return index of existing paper matching by DOI or arXiv ID."""
+        if paper.doi and paper.doi in self._doi_idx:
+            return self._doi_idx[paper.doi]
+        if paper.arxiv_id and paper.arxiv_id in self._arxiv_idx:
+            return self._arxiv_idx[paper.arxiv_id]
+        return None
+
+    def _merge(self, idx: int, incoming: RawPaper) -> None:
+        """Merge incoming paper into existing at idx."""
+        existing = self._papers[idx]
+
+        # Merge source_hits
+        for src in incoming.source_hits:
+            if src not in existing.source_hits:
+                existing.source_hits.append(src)
+        existing.source_count = len(existing.source_hits)
+
+        # Fill missing identifiers — update index too
+        if not existing.doi and incoming.doi:
+            existing.doi = incoming.doi
+            self._doi_idx[incoming.doi] = idx
+        if not existing.arxiv_id and incoming.arxiv_id:
+            existing.arxiv_id = incoming.arxiv_id
+            self._arxiv_idx[incoming.arxiv_id] = idx
+
+        # Fill missing content fields
+        if not existing.abstract and incoming.abstract:
+            existing.abstract = incoming.abstract
+        if not existing.pdf_url and incoming.pdf_url:
+            existing.pdf_url = incoming.pdf_url
+        if not existing.citation_count and incoming.citation_count:
+            existing.citation_count = incoming.citation_count
